@@ -1,17 +1,115 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Text } from '@forge/react';
+import ForgeReconciler, {
+  Badge,
+  DynamicTable,
+  Heading,
+  Inline,
+  Lozenge,
+  SectionMessage,
+  Spinner,
+  Stack,
+  Text,
+} from '@forge/react';
 import { invoke } from '@forge/bridge';
+
+function formatBreachTime(minutes) {
+  if (minutes === null || minutes === undefined) return 'No active SLA';
+  if (minutes <= 0) return 'Already breached';
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+function priorityAppearance(priority) {
+  if (priority === 'Highest') return 'removed';
+  if (priority === 'High') return 'moved';
+  return 'default';
+}
 
 const App = () => {
   const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+
   useEffect(() => {
-    invoke('getText', { example: 'my-invoke-variable' }).then(setData);
+    invoke('getEscalationContext')
+      .then(setData)
+      .catch((err) => setError(err?.message || 'Failed to load escalation context'));
   }, []);
+
+  if (error) {
+    return (
+      <SectionMessage appearance="error">
+        <Text>{error}</Text>
+      </SectionMessage>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Inline space="space.100" alignBlock="center">
+        <Spinner size="small" />
+        <Text>Loading escalation context...</Text>
+      </Inline>
+    );
+  }
+
+  if (data.error) {
+    return (
+      <SectionMessage appearance="warning">
+        <Text>{data.error}</Text>
+      </SectionMessage>
+    );
+  }
+
+  const { signals, suggestion, linkedCount } = data;
+
+  const orgRows = (signals.organizations || []).map((org, idx) => ({
+    key: `org-${idx}`,
+    cells: [
+      { key: 'name', content: org.name },
+      { key: 'tier', content: <Lozenge>{org.tier}</Lozenge> },
+    ],
+  }));
+
   return (
-    <>
-      <Text>Hello world!</Text>
-      <Text>{data ? data : 'Loading...'}</Text>
-    </>
+    <Stack space="space.150">
+      <Inline space="space.100" alignBlock="center">
+        <Heading as="h3">Escalation context</Heading>
+        <Lozenge appearance={priorityAppearance(suggestion.priority)}>
+          Suggested: {suggestion.priority}
+        </Lozenge>
+      </Inline>
+
+      <Inline space="space.200">
+        <Text>
+          Customers: <Badge appearance="primary">{signals.customers}</Badge>
+        </Text>
+        <Text>
+          Linked requests: <Badge>{linkedCount}</Badge>
+        </Text>
+        <Text>Nearest SLA breach: {formatBreachTime(signals.nearestBreachMinutes)}</Text>
+      </Inline>
+
+      <Stack space="space.050">
+        <Heading as="h4">Reasons</Heading>
+        {suggestion.reasons.map((reason, idx) => (
+          <Text key={idx}>• {reason}</Text>
+        ))}
+      </Stack>
+
+      {orgRows.length > 0 && (
+        <DynamicTable
+          head={{
+            cells: [
+              { key: 'name', content: 'Organization' },
+              { key: 'tier', content: 'Tier' },
+            ],
+          }}
+          rows={orgRows}
+        />
+      )}
+    </Stack>
   );
 };
 
