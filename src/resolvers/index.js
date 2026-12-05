@@ -1,5 +1,7 @@
 import Resolver from '@forge/resolver';
+import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
+import { validateAdminConfig } from '../core/config.js';
 import { DEFAULT_CONFIG } from '../core/rules.js';
 import {
   computeEscalation,
@@ -30,13 +32,35 @@ resolver.define('getAdminConfig', async () => {
   };
 });
 
+// Resolvers are callable from every module of the app, including the issue panel,
+// so the admin page alone does not protect this. Check the permission here.
+async function isJiraAdmin() {
+  const res = await api
+    .asUser()
+    .requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`);
+  if (!res.ok) return false;
+  const body = await res.json();
+  return body.permissions?.ADMINISTER?.havePermission === true;
+}
+
+// Returns { ok: false, error } instead of throwing so the page gets the exact message.
 resolver.define('saveAdminConfig', async (req) => {
+  if (!(await isJiraAdmin())) {
+    return { ok: false, error: 'Only Jira administrators can change these settings.' };
+  }
+
   const { orgTierMap, rulesConfig } = req.payload || {};
+  const error = validateAdminConfig({ orgTierMap, rulesConfig });
+  if (error) return { ok: false, error };
+
   await Promise.all([
-    kvs.set(STORAGE_ORG_TIERS_KEY, orgTierMap || {}),
+    // Replaces the whole map, so a removed organization stays removed.
+    kvs.set(STORAGE_ORG_TIERS_KEY, orgTierMap),
     kvs.set(STORAGE_RULES_CONFIG_KEY, {
       ...DEFAULT_CONFIG,
-      ...(rulesConfig || {}),
+      spreadHighThreshold: rulesConfig.spreadHighThreshold,
+      spreadHighestThreshold: rulesConfig.spreadHighestThreshold,
+      slaWarningMinutes: rulesConfig.slaWarningMinutes,
     }),
   ]);
   return { ok: true };
