@@ -26,7 +26,9 @@ modules:
         truncated means not all linked issues were checked, slaUnavailable means SLA data could not
         be read for some requests. Do not mention tiers unless the output has a non-empty organizations
         list (signals.organizations in get-escalation-context). If organizations is empty, say
-        'No organization data' and do not mention tiers.
+        'No organization data' and do not mention tiers. If the output has warning set or unreadable
+        above 0, tell the user some linked service requests could not be read, likely because the viewer
+        lacks access.
       conversationStarters:
         - How serious is PROJ-123?
         - Suggest a priority for PROJ-123
