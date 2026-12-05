@@ -8,6 +8,9 @@
  *   $env:JSM_PROJECT_KEY="SUP"
  *   $env:JIRA_PROJECT_KEY="ENG"
  *   node scripts/seed.mjs
+ *
+ * --dry-run  Print the API calls a run against an empty site would make. Only JIRA_SITE
+ *            is needed and nothing is sent. Lookups of existing data are not simulated.
  */
 
 const SITE = process.env.JIRA_SITE;
@@ -16,13 +19,22 @@ const TOKEN = process.env.JIRA_API_TOKEN;
 const JSM_KEY = process.env.JSM_PROJECT_KEY || 'SUP';
 const JIRA_KEY = process.env.JIRA_PROJECT_KEY || 'ENG';
 
+// Refuse unknown arguments: a mistyped --dry-run would otherwise write to the site.
+const ARGS = process.argv.slice(2);
+const unknown = ARGS.filter((arg) => arg !== '--dry-run');
+if (unknown.length > 0) {
+  console.error(`Error: Unknown argument: ${unknown.join(' ')}`);
+  process.exit(1);
+}
+const DRY_RUN = ARGS.includes('--dry-run');
+
 // No default site: seeding writes data, so the target must be chosen explicitly.
 if (!SITE) {
   console.error('Error: Set JIRA_SITE (for example your-site.atlassian.net).');
   process.exit(1);
 }
 
-if (!EMAIL || !TOKEN) {
+if (!DRY_RUN && (!EMAIL || !TOKEN)) {
   console.error('Error: Set JIRA_EMAIL and JIRA_API_TOKEN environment variables.');
   process.exit(1);
 }
@@ -30,7 +42,33 @@ if (!EMAIL || !TOKEN) {
 const AUTH = `Basic ${Buffer.from(`${EMAIL}:${TOKEN}`).toString('base64')}`;
 const BASE = `https://${SITE}`;
 
+// Stand-in responses so a dry run can walk the whole script, as if the site were empty.
+let dryRunCount = 0;
+function dryRunResponse(method, path) {
+  if (method === 'GET') {
+    if (path === '/rest/servicedeskapi/servicedesk') {
+      return { values: [{ id: 'DRY-DESK', projectKey: JSM_KEY }] };
+    }
+    if (path.endsWith('/requesttype')) return { values: [{ id: 'DRY-TYPE' }] };
+    if (path.startsWith('/rest/api/3/search/jql')) return { issues: [] };
+    return { values: [], isLastPage: true };
+  }
+  dryRunCount += 1;
+  return {
+    id: `DRY-ORG-${dryRunCount}`,
+    accountId: `DRY-ACCOUNT-${dryRunCount}`,
+    key: `${JIRA_KEY}-DRY${dryRunCount}`,
+    issueKey: `${JSM_KEY}-DRY${dryRunCount}`,
+  };
+}
+
 async function api(path, options = {}) {
+  if (DRY_RUN) {
+    const method = options.method || 'GET';
+    console.log(`[dry-run] ${method} ${BASE}${path} ${options.body || ''}`);
+    return dryRunResponse(method, path);
+  }
+
   const res = await fetch(`${BASE}${path}`, {
     ...options,
     headers: {
