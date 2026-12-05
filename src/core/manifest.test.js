@@ -1,0 +1,21 @@
+// Checks the wording of the agent prompt only; whether the agent obeys it needs a live check.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const manifest = readFileSync(new URL('../../manifest.yml', import.meta.url), 'utf8');
+// The text of the folded `prompt: >` block, as one line.
+const prompt = manifest.split('prompt: >')[1].split('conversationStarters:')[0].replace(/\s+/g, ' ');
+
+test('Agent prompt covers partial data and missing organizations', () => {
+  for (const phrase of [
+    'incomplete is above 0',
+    'truncated is true',
+    'slaUnavailable is above 0',
+    'say that the data is partial and which part',
+    'If organizations is empty, say there is no organization data.',
+    'Never state a tier without an organization.',
+  ]) {
+    assert.ok(prompt.includes(phrase), phrase);
+  }
+});
