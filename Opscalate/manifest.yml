@@ -1,0 +1,81 @@
+modules:
+  jira:issuePanel:
+    - key: opscalate-hello-world-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Opscalate-suii
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:adminPage:
+    - key: opscalate-admin-page
+      resource: admin
+      resolver:
+        function: resolver
+      render: native
+      title: Opscalate-suii Settings
+  rovo:agent:
+    - key: opscalate-escalation-analyst
+      name: Opscalate Escalation Analyst
+      description: Summarizes customer impact, SLA risk, and suggested priority for escalated Jira issues.
+      prompt: >
+        You are Opscalate Escalation Analyst. Always call get-escalation-context or suggest-priority
+        for the given Jira issue key. Answer only from action output and never invent counts or dates.
+      conversationStarters:
+        - How serious is PROJ-123?
+        - Suggest a priority for PROJ-123
+      actions:
+        - get-escalation-context
+        - suggest-priority
+  rovo:mcp:
+    - key: opscalate-mcp
+      name: Opscalate MCP Server
+      tools:
+        - get-escalation-context
+        - suggest-priority
+  action:
+    - key: get-escalation-context
+      name: Get Escalation Context
+      function: get-context-fn
+      actionVerb: GET
+      description: Returns distinct customer count, affected organizations/tiers, and nearest SLA breach for a Jira issue.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key (e.g. PROJ-123)
+    - key: suggest-priority
+      name: Suggest Priority
+      function: suggest-prio-fn
+      actionVerb: GET
+      description: Returns the deterministic suggested priority and reasons for a Jira issue.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key (e.g. PROJ-123)
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: get-context-fn
+      handler: index.getEscalationContextAction
+    - key: suggest-prio-fn
+      handler: index.suggestPriorityAction
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+  - key: admin
+    path: src/frontend/admin.jsx
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/019c5deb-271f-41a1-a76f-8c83580d295c
+permissions:
+  scopes:
+    - read:jira-work
+    - read:servicedesk-request
+    - storage:app

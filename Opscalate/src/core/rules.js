@@ -1,0 +1,63 @@
+export const DEFAULT_CONFIG = {
+  spreadHighThreshold: 5,
+  spreadHighestThreshold: 10,
+  slaWarningMinutes: 240, // 4 hours
+  enterpriseTier: 'Enterprise',
+};
+
+const PRIORITY_RANK = {
+  Unchanged: 0,
+  High: 1,
+  Highest: 2,
+};
+
+function maxPriority(current, candidate) {
+  return PRIORITY_RANK[candidate] > PRIORITY_RANK[current] ? candidate : current;
+}
+
+/**
+ * Deterministic priority suggestion based on escalation signals.
+ * @param {{ customers: number, topTier?: string, nearestBreachMinutes?: number | null }} signals
+ * @param {typeof DEFAULT_CONFIG} config
+ * @returns {{ priority: 'Unchanged' | 'High' | 'Highest', reasons: string[] }}
+ */
+export function suggestPriority(signals, config = DEFAULT_CONFIG) {
+  const cfg = { ...DEFAULT_CONFIG, ...config };
+  const customers = signals?.customers ?? 0;
+  const topTier = signals?.topTier ?? 'Standard';
+  const nearestBreachMinutes = signals?.nearestBreachMinutes ?? null;
+
+  let priority = 'Unchanged';
+  const reasons = [];
+
+  if (topTier === cfg.enterpriseTier) {
+    priority = maxPriority(priority, 'High');
+    reasons.push('Enterprise customer affected');
+  }
+
+  if (customers >= cfg.spreadHighestThreshold) {
+    priority = maxPriority(priority, 'Highest');
+    reasons.push(`${cfg.spreadHighestThreshold} or more customers report this`);
+  } else if (customers >= cfg.spreadHighThreshold) {
+    priority = maxPriority(priority, 'High');
+    reasons.push(`${cfg.spreadHighThreshold} or more customers report this`);
+  }
+
+  if (nearestBreachMinutes !== null && nearestBreachMinutes <= 0) {
+    priority = maxPriority(priority, 'Highest');
+    reasons.push('SLA already breached');
+  } else if (
+    nearestBreachMinutes !== null &&
+    nearestBreachMinutes > 0 &&
+    nearestBreachMinutes < cfg.slaWarningMinutes
+  ) {
+    priority = maxPriority(priority, 'Highest');
+    reasons.push('SLA breaches in under 4 hours');
+  }
+
+  if (reasons.length === 0) {
+    reasons.push('No escalation signal found');
+  }
+
+  return { priority, reasons };
+}
