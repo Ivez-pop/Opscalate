@@ -54,7 +54,7 @@ const App = () => {
     );
   }
 
-  const { signals, suggestion, linkedCount, incomplete, truncated, slaUnavailable } = data;
+  const { signals, suggestion, linkedCount, incomplete, truncated, slaUnavailable, warning } = data;
 
   const orgRows = (signals.organizations || []).map((org, idx) => ({
     key: `org-${idx}`,
@@ -81,6 +81,7 @@ const App = () => {
               suggested priority may be too low.
             </Text>
           )}
+          {warning && <Text>{warning}</Text>}
           {truncated && (
             <Text>Not all linked issues were checked, so some requests may be missing.</Text>
           )}

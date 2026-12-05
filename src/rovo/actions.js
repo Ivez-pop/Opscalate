@@ -20,5 +20,7 @@ export async function suggestPriorityAction(payload) {
     incomplete: result.incomplete,
     truncated: result.truncated,
     slaUnavailable: result.slaUnavailable,
+    unreadable: result.unreadable,
+    warning: result.warning,
   };
 }

@@ -21,11 +21,44 @@ function readOrganizationsField(issueJson) {
   return fieldId ? issueJson.fields?.[fieldId] : undefined;
 }
 
-const getRequest = (key) =>
-  api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`);
+const UNREADABLE_WARNING =
+  'Some linked service requests could not be read (viewer may lack access).';
+
+/**
+ * Decides what a linked issue is. The request API answers 404 or 403 both for plain
+ * issues and for requests the viewer may not see, so then ask for the project type.
+ * @returns {Promise<object | null>} null to skip the link
+ */
+async function lookUpLink(key) {
+  const res = await api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`);
+  if (res.status !== 404 && res.status !== 403) return { key, res };
+
+  const projectRes = await api
+    .asUser()
+    .requestJira(route`/rest/api/3/issue/${key}?fields=project`);
+  const type = projectRes.ok
+    ? (await projectRes.json()).fields?.project?.projectTypeKey
+    : undefined;
+  if (type && type !== 'service_desk') return null;
+  // serviceDesk is false when the lookup failed and the type is unknown.
+  return { key, unreadable: true, serviceDesk: type === 'service_desk' };
+}
 
 // Collects the signals for one linked JSM request, as the current user.
-async function fetchRequest({ key, res: reqRes }) {
+async function fetchRequest({ key, res: reqRes, unreadable, serviceDesk }) {
+  if (unreadable) {
+    // No customer data, and its SLA is unknown rather than absent.
+    return {
+      key,
+      failed: true,
+      slaUnavailable: true,
+      hiddenServiceRequest: serviceDesk,
+      customerId: null,
+      organizationNames: [],
+      breachMinutes: null,
+    };
+  }
+
   const [slaRes, issueRes] = await Promise.all([
     api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}/sla`),
     api.asUser().requestJira(route`/rest/api/3/issue/${key}?expand=names,schema`),
@@ -75,7 +108,7 @@ export async function computeEscalation(issueKey) {
     ),
   ];
   // Cap the fan-out to stay within the Forge function time limit.
-  const { found, truncated } = await collectJsmRequests(allKeys, getRequest, {
+  const { found, truncated } = await collectJsmRequests(allKeys, lookUpLink, {
     cap: MAX_LINKED_REQUESTS,
   });
 
@@ -84,8 +117,12 @@ export async function computeEscalation(issueKey) {
   const signals = aggregateRequests(requests, orgTierMap || {});
   const suggestion = suggestPriority(signals, rulesConfig || DEFAULT_CONFIG);
 
+  const unreadable = requests.filter((request) => request.hiddenServiceRequest).length;
+
   return {
     issueKey,
+    unreadable,
+    warning: unreadable > 0 ? UNREADABLE_WARNING : null,
     linkedCount: found.length,
     incomplete: requests.filter((request) => request.failed).length,
     truncated,

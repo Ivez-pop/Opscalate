@@ -18,9 +18,11 @@ test('A plain Jira link (request API 404) is skipped silently', async () => {
   assert.equal(result.incomplete, 0);
   assert.equal(result.truncated, false);
   assert.equal(result.slaUnavailable, 0);
-  // Nothing beyond the one lookup is fetched for the plain issue.
+  assert.equal(result.warning, null);
+  // Only the two lookups are made for the plain issue.
   assert.deepEqual(calls.filter((path) => path.includes('ENG-9')), [
     '/rest/servicedeskapi/request/ENG-9',
+    '/rest/api/3/issue/ENG-9?fields=project',
   ]);
 });
 
@@ -124,4 +126,58 @@ test('An unmapped organization is still a Standard tier', async () => {
 
   assert.equal(suggestion.topTier, 'Standard');
   assert.deepEqual(suggestion.organizations, [{ name: 'Acme', tier: 'Standard' }]);
+});
+
+const WARNING = 'Some linked service requests could not be read (viewer may lack access).';
+
+test('Hidden service request (404 or 403): incomplete, warned, no data fetched', async () => {
+  for (const requestStatus of [404, 403]) {
+    const calls = fakeSite(['SUP-1', 'SUP-2'], {
+      'SUP-1': { customer: 'c1' },
+      'SUP-2': { customer: 'c2', requestStatus },
+    });
+    const result = await computeEscalation('ENG-1');
+    const suggestion = await suggestPriorityAction({ issueKey: 'ENG-1' });
+
+    assert.equal(result.linkedCount, 2);
+    assert.equal(result.signals.customers, 1);
+    assert.equal(result.incomplete, 1);
+    assert.equal(result.slaUnavailable, 1);
+    assert.equal(result.unreadable, 1);
+    assert.equal(result.warning, WARNING);
+    assert.equal(suggestion.warning, WARNING);
+    assert.equal(calls.some((path) => path.includes('SUP-2/sla')), false);
+  }
+});
+
+test('404 or 403 in any other project type is skipped silently', async () => {
+  for (const requestStatus of [404, 403]) {
+    fakeSite(['ENG-9'], { 'ENG-9': { requestStatus, projectType: 'software' } });
+    const result = await computeEscalation('ENG-1');
+    assert.equal(result.linkedCount, 0);
+    assert.equal(result.incomplete, 0);
+    assert.equal(result.warning, null);
+  }
+});
+
+test('A failed project lookup counts as incomplete without claiming a service request', async () => {
+  for (const projectStatus of [403, 404, 500]) {
+    fakeSite(['SUP-1'], { 'SUP-1': { requestStatus: 404, projectStatus } });
+    const result = await computeEscalation('ENG-1');
+    assert.equal(result.incomplete, 1);
+    assert.equal(result.unreadable, 0);
+    assert.equal(result.warning, null);
+  }
+});
+
+test('Hidden requests use cap slots; skipped plain links do not', async () => {
+  const [keys, requests] = manyRequests(26);
+  for (const key of keys) requests[key].requestStatus = 403;
+  const plain = Array.from({ length: 30 }, (_, i) => `ENG-${i + 100}`);
+  fakeSite([...plain, ...keys], requests);
+  const result = await computeEscalation('ENG-1');
+
+  assert.equal(result.linkedCount, 25);
+  assert.equal(result.unreadable, 25);
+  assert.equal(result.truncated, true);
 });
