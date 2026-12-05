@@ -1,5 +1,5 @@
 /**
- * Demo Seed Script for Opscalate-suii
+ * Demo Seed Script for Opscalate
  *
  * Usage (PowerShell):
  *   $env:JIRA_SITE="ivez.atlassian.net"
@@ -308,7 +308,7 @@ async function main() {
     console.log(`Linked ${requestKey} -> ${item.bug}`);
   }
 
-  console.log('Seed complete! Map "Initech Enterprise" -> Enterprise in Opscalate-suii Settings.');
+  console.log('Seed complete! Map "Initech Enterprise" -> Enterprise in Opscalate Settings.');
 }
 
 main().catch((err) => {
