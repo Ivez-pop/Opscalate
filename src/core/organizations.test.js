@@ -61,3 +61,10 @@ test('Names match and dedupe ignoring case and outer spaces; first spelling show
   assert.deepEqual(signals.organizations, [{ name: 'Initech', tier: 'Enterprise' }]);
   assert.equal(signals.topTier, 'Enterprise');
 });
+
+test('Further free-mail domains are skipped, matched exactly', () => {
+  for (const domain of ['yahoo.co.uk', 'yahoo.co.in', 'me.com', 'gmx.net', 'qq.com', '163.com']) {
+    assert.deepEqual(resolveOrganizations([], `a@${domain}`).organizationNames, [], domain);
+  }
+  assert.deepEqual(resolveOrganizations([], 'a@home.com').organizationNames, ['home.com']);
+});

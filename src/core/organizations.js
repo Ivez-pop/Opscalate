@@ -12,6 +12,19 @@ const PUBLIC_MAIL_DOMAINS = new Set([
   'proton.me',
   'protonmail.com',
   'aol.com',
+  'yahoo.co.uk',
+  'yahoo.co.in',
+  'msn.com',
+  'me.com',
+  'mac.com',
+  'gmx.com',
+  'gmx.net',
+  'mail.com',
+  'zoho.com',
+  'yandex.com',
+  'rediffmail.com',
+  'qq.com',
+  '163.com',
 ]);
 
 /**
