@@ -90,3 +90,16 @@ test('Panel SLA text', () => {
   assert.equal(formatSla(125, 0), '2h 5m');
   assert.equal(formatSla(45, 2), '45m (SLA unavailable for 2)');
 });
+
+test('Free-mail customers count but add no organization; the explicit field is kept', async () => {
+  fakeSite(['SUP-1', 'SUP-2', 'SUP-3'], {
+    'SUP-1': { customer: 'c1', email: 'a@gmail.com' },
+    'SUP-2': { customer: 'c2', email: 'b@Outlook.com' },
+    // A set field wins, whatever the email says.
+    'SUP-3': { customer: 'c3', email: 'c@gmail.com', orgs: ['Initech', 'gmail.com'] },
+  });
+  const { signals } = await computeEscalation('ENG-1');
+
+  assert.equal(signals.customers, 3);
+  assert.deepEqual(signals.organizations.map((org) => org.name), ['Initech', 'gmail.com']);
+});
