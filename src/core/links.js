@@ -18,13 +18,15 @@ export function assessResponses(requestRes, slaRes, issueRes) {
  * shortcut: at most `maxProbed` links are looked up, to stay within the function
  * time limit; page through them asynchronously if issues ever have more.
  * @param {string[]} keys
- * @param {(key: string) => Promise<object | null>} lookUp resolves to null for a link to skip
+ * @param {(batch: string[]) => Promise<Array<object | null>>} lookUpBatch one entry per
+ *   key, in order; null for a link to skip
  * @returns {Promise<{ found: object[], truncated: boolean }>}
  */
 export async function collectJsmRequests(
   keys,
-  lookUp,
-  { cap = 25, maxProbed = 100, batchSize = 25 } = {}
+  lookUpBatch,
+  // One batch is also one project type search, which takes up to 50 keys.
+  { cap = 25, maxProbed = 100, batchSize = 50 } = {}
 ) {
   const found = [];
   const limit = Math.min(keys.length, maxProbed);
@@ -32,7 +34,7 @@ export async function collectJsmRequests(
   // Look for one more than the cap, so truncation is known.
   while (probed < limit && found.length <= cap) {
     const batch = keys.slice(probed, Math.min(probed + batchSize, limit));
-    const entries = await Promise.all(batch.map((key) => lookUp(key)));
+    const entries = await lookUpBatch(batch);
     found.push(...entries.filter(Boolean));
     probed += batch.length;
   }

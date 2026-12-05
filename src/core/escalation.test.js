@@ -19,11 +19,11 @@ test('A plain Jira link (request API 404) is skipped silently', async () => {
   assert.equal(result.truncated, false);
   assert.equal(result.slaUnavailable, 0);
   assert.equal(result.warning, null);
-  // Only the two lookups are made for the plain issue.
+  // Only the request lookup and the shared search touch the plain issue.
   assert.deepEqual(calls.filter((path) => path.includes('ENG-9')), [
     '/rest/servicedeskapi/request/ENG-9',
-    '/rest/api/3/issue/ENG-9?fields=project',
   ]);
+  assert.deepEqual(calls.searches, [['ENG-9']]);
 });
 
 test('A request linked twice is fetched and counted once', async () => {
@@ -160,14 +160,69 @@ test('404 or 403 in any other project type is skipped silently', async () => {
   }
 });
 
-test('A failed project lookup counts as incomplete without claiming a service request', async () => {
-  for (const projectStatus of [403, 404, 500]) {
-    fakeSite(['SUP-1'], { 'SUP-1': { requestStatus: 404, projectStatus } });
+// n links the request API will not return: SUP-* service desk, ENG-* software.
+function hiddenLinks(service, plain) {
+  const keys = [
+    ...Array.from({ length: service }, (_, i) => `SUP-${i + 1}`),
+    ...Array.from({ length: plain }, (_, i) => `ENG-${i + 100}`),
+  ];
+  const requests = Object.fromEntries(
+    keys.map((key) => [
+      key,
+      { requestStatus: 404, projectType: key.startsWith('SUP') ? 'service_desk' : 'software' },
+    ])
+  );
+  return [keys, requests];
+}
+
+test('One search covers all unreadable links: all service, all plain, mixed', async () => {
+  for (const [service, plain] of [[3, 0], [0, 3], [2, 3]]) {
+    const [keys, requests] = hiddenLinks(service, plain);
+    const calls = fakeSite(keys, requests);
     const result = await computeEscalation('ENG-1');
-    assert.equal(result.incomplete, 1);
+
+    assert.deepEqual(calls.searches, [keys]);
+    assert.equal(result.linkedCount, service);
+    assert.equal(result.incomplete, service);
+    assert.equal(result.unreadable, service);
+  }
+});
+
+test('No search when every link is readable', async () => {
+  const calls = fakeSite(['SUP-1'], { 'SUP-1': { customer: 'c1' } });
+  await computeEscalation('ENG-1');
+  assert.deepEqual(calls.searches, []);
+});
+
+test('A failed search counts every unreadable link as incomplete', async () => {
+  for (const searchStatus of [400, 403, 429, 500]) {
+    const [keys, requests] = hiddenLinks(2, 3);
+    fakeSite(keys, requests, { searchStatus });
+    const result = await computeEscalation('ENG-1');
+
+    assert.equal(result.linkedCount, 5);
+    assert.equal(result.incomplete, 5);
     assert.equal(result.unreadable, 0);
     assert.equal(result.warning, null);
   }
+});
+
+test('A key missing from the search results counts as incomplete', async () => {
+  fakeSite(['SUP-1'], { 'SUP-1': { requestStatus: 404, notSearchable: true } });
+  const result = await computeEscalation('ENG-1');
+  assert.equal(result.incomplete, 1);
+  assert.equal(result.unreadable, 0);
+});
+
+test('More than 50 keys are searched in chunks of 50', async () => {
+  const [keys, requests] = hiddenLinks(0, 80);
+  const calls = fakeSite(keys, requests);
+  const result = await computeEscalation('ENG-1');
+
+  assert.deepEqual(calls.searches.map((chunk) => chunk.length), [50, 30]);
+  assert.deepEqual(calls.searches.flat(), keys);
+  assert.equal(result.linkedCount, 0);
+  assert.equal(result.incomplete, 0);
 });
 
 test('Hidden requests use cap slots; skipped plain links do not', async () => {

@@ -4,7 +4,7 @@ import { collectJsmRequests, assessResponses } from './links.js';
 
 const keys = (prefix, n) => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 // SUP-* are requests; everything else is a link to skip.
-const lookUp = async (key) => (key.startsWith('SUP') ? { key } : null);
+const lookUp = async (batch) => batch.map((key) => (key.startsWith('SUP') ? { key } : null));
 
 test('Skipped links do not use the cap', async () => {
   const { found, truncated } = await collectJsmRequests(

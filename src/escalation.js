@@ -25,23 +25,58 @@ const UNREADABLE_WARNING =
   'Some linked service requests could not be read (viewer may lack access).';
 
 /**
- * Decides what a linked issue is. The request API answers 404 or 403 both for plain
- * issues and for requests the viewer may not see, so then ask for the project type.
- * @returns {Promise<object | null>} null to skip the link
+ * Project type of each issue, from a single search. A key that is missing from the
+ * result is unknown; if the search fails, every key is.
+ * @param {string[]} keys at most 50
+ * @returns {Promise<Map<string, string>>}
  */
-async function lookUpLink(key) {
-  const res = await api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`);
-  if (res.status !== 404 && res.status !== 403) return { key, res };
+async function fetchProjectTypes(keys) {
+  const types = new Map();
+  const jql = `key in (${keys.map((key) => `"${key}"`).join(',')})`;
+  let nextPageToken;
+  try {
+    do {
+      const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jql, fields: ['project'], maxResults: keys.length, nextPageToken }),
+      });
+      if (!res.ok) return new Map();
+      const body = await res.json();
+      for (const issue of body.issues) {
+        types.set(issue.key, issue.fields?.project?.projectTypeKey);
+      }
+      nextPageToken = body.nextPageToken;
+    } while (nextPageToken);
+  } catch {
+    return new Map();
+  }
+  return types;
+}
 
-  const projectRes = await api
-    .asUser()
-    .requestJira(route`/rest/api/3/issue/${key}?fields=project`);
-  const type = projectRes.ok
-    ? (await projectRes.json()).fields?.project?.projectTypeKey
-    : undefined;
-  if (type && type !== 'service_desk') return null;
-  // serviceDesk is false when the lookup failed and the type is unknown.
-  return { key, unreadable: true, serviceDesk: type === 'service_desk' };
+/**
+ * Decides what each linked issue is. The request API answers 404 or 403 both for plain
+ * issues and for requests the viewer may not see, so those need the project type.
+ * @returns {Promise<Array<object | null>>} null for a link to skip
+ */
+async function lookUpLinks(keys) {
+  const entries = await Promise.all(
+    keys.map(async (key) => ({
+      key,
+      res: await api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`),
+    }))
+  );
+  const isHidden = ({ res }) => res.status === 404 || res.status === 403;
+  const hiddenKeys = entries.filter(isHidden).map((entry) => entry.key);
+  const types = hiddenKeys.length > 0 ? await fetchProjectTypes(hiddenKeys) : new Map();
+
+  return entries.map((entry) => {
+    if (!isHidden(entry)) return entry;
+    const type = types.get(entry.key);
+    if (type && type !== 'service_desk') return null;
+    // serviceDesk is false when the type is unknown.
+    return { key: entry.key, unreadable: true, serviceDesk: type === 'service_desk' };
+  });
 }
 
 // Collects the signals for one linked JSM request, as the current user.
@@ -109,7 +144,7 @@ export async function computeEscalation(issueKey) {
     ),
   ];
   // Cap the fan-out to stay within the Forge function time limit.
-  const { found, truncated } = await collectJsmRequests(allKeys, lookUpLink, {
+  const { found, truncated } = await collectJsmRequests(allKeys, lookUpLinks, {
     cap: MAX_LINKED_REQUESTS,
   });
 
