@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 const { computeEscalation } = await import('../escalation.js');
 const { formatSla } = await import('./format.js');
+const { getEscalationContextAction, suggestPriorityAction } = await import('../rovo/actions.js');
 // The code logs raw Jira data for debugging; keep test output readable.
 console.log = () => {};
 
@@ -102,4 +103,27 @@ test('Free-mail customers count but add no organization; the explicit field is k
 
   assert.equal(signals.customers, 3);
   assert.deepEqual(signals.organizations.map((org) => org.name), ['Initech', 'gmail.com']);
+});
+
+test('No organization for any customer: topTier null and organizations empty', async () => {
+  fakeSite(['SUP-1', 'SUP-2'], {
+    'SUP-1': { customer: 'c1', email: 'a@gmail.com' },
+    'SUP-2': { customer: 'c2' },
+  });
+  const context = await getEscalationContextAction({ issueKey: 'ENG-1' });
+  const suggestion = await suggestPriorityAction({ issueKey: 'ENG-1' });
+
+  for (const { topTier, organizations } of [context.signals, suggestion]) {
+    assert.equal(topTier, null);
+    assert.deepEqual(organizations, []);
+  }
+  assert.equal(context.signals.customers, 2);
+});
+
+test('An unmapped organization is still a Standard tier', async () => {
+  fakeSite(['SUP-1'], { 'SUP-1': { customer: 'c1', orgs: ['Acme'] } });
+  const suggestion = await suggestPriorityAction({ issueKey: 'ENG-1' });
+
+  assert.equal(suggestion.topTier, 'Standard');
+  assert.deepEqual(suggestion.organizations, [{ name: 'Acme', tier: 'Standard' }]);
 });

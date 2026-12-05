@@ -122,7 +122,7 @@ test('Custom thresholds drive both the result and the reason text', () => {
 });
 
 test('Empty aggregate input and a missing SLA', () => {
-  const empty = { customers: 0, organizations: [], topTier: 'Standard', nearestBreachMinutes: null };
+  const empty = { customers: 0, organizations: [], topTier: null, nearestBreachMinutes: null };
   assert.deepEqual(aggregateRequests([]), empty);
   assert.deepEqual(aggregateRequests(), empty);
   assert.equal(aggregateRequests([{ key: 'SUP-1' }]).nearestBreachMinutes, null);

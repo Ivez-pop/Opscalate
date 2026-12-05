@@ -22,7 +22,7 @@ function formatDuration(minutes) {
 
 /**
  * Deterministic priority suggestion based on escalation signals.
- * @param {{ customers: number, topTier?: string, nearestBreachMinutes?: number | null }} signals
+ * @param {{ customers: number, topTier?: string | null, nearestBreachMinutes?: number | null }} signals
  * @param {typeof DEFAULT_CONFIG} config
  * @returns {{ priority: 'Unchanged' | 'High' | 'Highest', reasons: string[] }}
  */

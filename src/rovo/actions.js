@@ -15,6 +15,8 @@ export async function suggestPriorityAction(payload) {
     issueKey: result.issueKey,
     priority: result.suggestion.priority,
     reasons: result.suggestion.reasons,
+    topTier: result.signals.topTier,
+    organizations: result.signals.organizations,
     incomplete: result.incomplete,
     truncated: result.truncated,
     slaUnavailable: result.slaUnavailable,

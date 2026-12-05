@@ -17,7 +17,8 @@ const TIER_RANK = {
 export function aggregateRequests(requests = [], orgTierMap = {}) {
   const customerSet = new Set();
   const orgMap = new Map();
-  let topTier = 'Standard';
+  // Stays null when no organization is known: a tier must belong to an organization.
+  let topTier = null;
   let nearestBreachMinutes = null;
 
   for (const req of requests) {
@@ -28,7 +29,7 @@ export function aggregateRequests(requests = [], orgTierMap = {}) {
     for (const name of req.organizationNames ?? []) {
       const tier = orgTierMap[name] || 'Standard';
       orgMap.set(name, tier);
-      if ((TIER_RANK[tier] ?? 0) > (TIER_RANK[topTier] ?? 0)) {
+      if (topTier === null || (TIER_RANK[tier] ?? 0) > (TIER_RANK[topTier] ?? 0)) {
         topTier = tier;
       }
     }
