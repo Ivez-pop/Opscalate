@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button,
   DynamicTable,
+  ErrorMessage,
   Heading,
   Inline,
   Label,
@@ -14,6 +15,8 @@ import ForgeReconciler, {
   Textfield,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { orgKey } from '../core/aggregate.js';
+import { thresholdOrderError } from '../core/config.js';
 
 const TIER_OPTIONS = [
   { label: 'Standard', value: 'Standard' },
@@ -32,40 +35,83 @@ const AdminPage = () => {
   const [orgTier, setOrgTier] = useState('Enterprise');
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
+  const [locked, setLocked] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     invoke('getAdminConfig')
       .then((res) => {
+        // A refusal is handled like any load failure: show it and keep Save disabled.
+        if (res.error) throw new Error(res.error);
         setOrgTierMap(res.orgTierMap || {});
         setRulesConfig(res.rulesConfig || {});
         setLoading(false);
       })
       .catch((err) => {
         setStatus({ type: 'error', text: err?.message || 'Failed to load settings' });
+        // Saving the empty form would overwrite the stored settings.
+        setLocked(true);
         setLoading(false);
       });
   }, []);
 
-  const handleSave = async (nextMap = orgTierMap, nextConfig = rulesConfig) => {
+  // Resolves to true only if the server accepted the settings.
+  const handleSave = async (nextMap, nextConfig) => {
     setStatus(null);
-    await invoke('saveAdminConfig', { orgTierMap: nextMap, rulesConfig: nextConfig });
-    setStatus({ type: 'success', text: 'Settings saved.' });
+    setSaving(true);
+    try {
+      const res = await invoke('saveAdminConfig', {
+        orgTierMap: nextMap,
+        // Text fields hold strings; the server requires numbers.
+        rulesConfig: {
+          spreadHighThreshold: Number(nextConfig.spreadHighThreshold),
+          spreadHighestThreshold: Number(nextConfig.spreadHighestThreshold),
+          slaWarningMinutes: Number(nextConfig.slaWarningMinutes),
+        },
+      });
+      // A permission refusal stays until reload; other errors can be corrected and retried.
+      if (res?.forbidden) setLocked(true);
+      if (!res?.ok) throw new Error(res?.error);
+      setOrgTierMap(nextMap);
+      setStatus({ type: 'success', text: 'Settings saved.' });
+      return true;
+    } catch (err) {
+      setStatus({ type: 'error', text: err?.message || 'Failed to save settings' });
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleAddOrg = async () => {
     const trimmed = orgName.trim();
     if (!trimmed) return;
-    const nextMap = { ...orgTierMap, [trimmed]: orgTier };
-    setOrgTierMap(nextMap);
-    setOrgName('');
-    await handleSave(nextMap, rulesConfig);
+    // Update an existing mapping that differs only in case, rather than adding a second.
+    const matches = Object.keys(orgTierMap).filter((name) => orgKey(name) === orgKey(trimmed));
+    const nextMap = { ...orgTierMap };
+    matches.forEach((name) => delete nextMap[name]);
+    nextMap[matches[0] ?? trimmed] = orgTier;
+    if (await handleSave(nextMap, rulesConfig)) {
+      setOrgName('');
+    }
   };
+
+  const handleRemoveOrg = (name) => {
+    const { [name]: _removed, ...nextMap } = orgTierMap;
+    return handleSave(nextMap, rulesConfig);
+  };
+
+  const saveDisabled = locked || saving;
+  const thresholdError = thresholdOrderError(
+    rulesConfig.spreadHighThreshold,
+    rulesConfig.spreadHighestThreshold
+  );
 
   if (loading) {
     return (
       <Inline space="space.100" alignBlock="center">
         <Spinner size="small" />
-        <Text>Loading Opscalate-suii settings...</Text>
+        <Text>Loading Opscalate settings...</Text>
       </Inline>
     );
   }
@@ -75,12 +121,20 @@ const AdminPage = () => {
     cells: [
       { key: 'name', content: name },
       { key: 'tier', content: <Lozenge>{tier}</Lozenge> },
+      {
+        key: 'remove',
+        content: (
+          <Button isDisabled={saveDisabled} onClick={() => handleRemoveOrg(name)}>
+            Remove
+          </Button>
+        ),
+      },
     ],
   }));
 
   return (
     <Stack space="space.200">
-      <Heading as="h2">Opscalate-suii Settings</Heading>
+      <Heading as="h2">Opscalate Settings</Heading>
       {status && (
         <SectionMessage appearance={status.type}>
           <Text>{status.text}</Text>
@@ -108,7 +162,7 @@ const AdminPage = () => {
               onChange={(opt) => setOrgTier(opt.value)}
             />
           </Stack>
-          <Button appearance="primary" onClick={handleAddOrg}>
+          <Button appearance="primary" isDisabled={saveDisabled} onClick={handleAddOrg}>
             Add / Update
           </Button>
         </Inline>
@@ -119,6 +173,7 @@ const AdminPage = () => {
               cells: [
                 { key: 'name', content: 'Organization' },
                 { key: 'tier', content: 'Tier' },
+                { key: 'remove', content: 'Actions' },
               ],
             }}
             rows={rows}
@@ -135,7 +190,7 @@ const AdminPage = () => {
               id="high-thresh"
               value={String(rulesConfig.spreadHighThreshold ?? 5)}
               onChange={(e) =>
-                setRulesConfig({ ...rulesConfig, spreadHighThreshold: Number(e.target.value) || 5 })
+                setRulesConfig({ ...rulesConfig, spreadHighThreshold: e.target.value })
               }
             />
           </Stack>
@@ -147,7 +202,7 @@ const AdminPage = () => {
               onChange={(e) =>
                 setRulesConfig({
                   ...rulesConfig,
-                  spreadHighestThreshold: Number(e.target.value) || 10,
+                  spreadHighestThreshold: e.target.value,
                 })
               }
             />
@@ -158,12 +213,17 @@ const AdminPage = () => {
               id="sla-mins"
               value={String(rulesConfig.slaWarningMinutes ?? 240)}
               onChange={(e) =>
-                setRulesConfig({ ...rulesConfig, slaWarningMinutes: Number(e.target.value) || 240 })
+                setRulesConfig({ ...rulesConfig, slaWarningMinutes: e.target.value })
               }
             />
           </Stack>
         </Inline>
-        <Button appearance="primary" onClick={() => handleSave(orgTierMap, rulesConfig)}>
+        {!locked && thresholdError && <ErrorMessage>{thresholdError}</ErrorMessage>}
+        <Button
+          appearance="primary"
+          isDisabled={saveDisabled || thresholdError !== null}
+          onClick={() => handleSave(orgTierMap, rulesConfig)}
+        >
           Save Thresholds
         </Button>
       </Stack>

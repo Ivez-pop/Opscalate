@@ -11,15 +11,7 @@ import ForgeReconciler, {
   Text,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-
-function formatBreachTime(minutes) {
-  if (minutes === null || minutes === undefined) return 'No active SLA';
-  if (minutes <= 0) return 'Already breached';
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-}
+import { formatSla } from '../core/format.js';
 
 function priorityAppearance(priority) {
   if (priority === 'Highest') return 'removed';
@@ -62,7 +54,7 @@ const App = () => {
     );
   }
 
-  const { signals, suggestion, linkedCount } = data;
+  const { signals, suggestion, linkedCount, incomplete, truncated, slaUnavailable, warning } = data;
 
   const orgRows = (signals.organizations || []).map((org, idx) => ({
     key: `org-${idx}`,
@@ -81,6 +73,21 @@ const App = () => {
         </Lozenge>
       </Inline>
 
+      {(incomplete > 0 || truncated) && (
+        <SectionMessage appearance="warning">
+          {incomplete > 0 && (
+            <Text>
+              Data for {incomplete} of {linkedCount} linked requests could not be fully loaded. The
+              suggested priority may be too low.
+            </Text>
+          )}
+          {warning && <Text>{warning}</Text>}
+          {truncated && (
+            <Text>Not all linked issues were checked, so some requests may be missing.</Text>
+          )}
+        </SectionMessage>
+      )}
+
       <Inline space="space.200">
         <Text>
           Customers: <Badge appearance="primary">{signals.customers}</Badge>
@@ -88,7 +95,7 @@ const App = () => {
         <Text>
           Linked requests: <Badge>{linkedCount}</Badge>
         </Text>
-        <Text>Nearest SLA breach: {formatBreachTime(signals.nearestBreachMinutes)}</Text>
+        <Text>Nearest SLA breach: {formatSla(signals.nearestBreachMinutes, slaUnavailable)}</Text>
       </Inline>
 
       <Stack space="space.050">
