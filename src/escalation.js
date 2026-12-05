@@ -3,6 +3,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { aggregateRequests } from './core/aggregate.js';
+import { collectJsmRequests, isFailedStatus } from './core/links.js';
 import { resolveOrganizations } from './core/organizations.js';
 import { extractNearestBreachMinutes } from './core/sla.js';
 import { suggestPriority, DEFAULT_CONFIG } from './core/rules.js';
@@ -23,10 +24,12 @@ function readOrganizationsField(key, issueJson) {
   return raw;
 }
 
+const getRequest = (key) =>
+  api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`);
+
 // Collects the signals for one linked JSM request, as the current user.
-async function fetchRequest(key) {
-  const [reqRes, slaRes, issueRes] = await Promise.all([
-    api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`),
+async function fetchRequest({ key, res: reqRes }) {
+  const [slaRes, issueRes] = await Promise.all([
     api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}/sla`),
     api.asUser().requestJira(route`/rest/api/3/issue/${key}?expand=names,schema`),
   ]);
@@ -39,8 +42,8 @@ async function fetchRequest(key) {
 
   return {
     key,
-    // Any non-200 means this request's signals are partial.
-    failed: !reqRes.ok || !slaRes.ok || !issueRes.ok,
+    // These statuses mean this request's signals are partial.
+    failed: [reqRes, slaRes, issueRes].some((res) => isFailedStatus(res.status)),
     customerId:
       reqJson?.reporter?.accountId ||
       reqJson?.reporter?.emailAddress ||
@@ -74,18 +77,20 @@ export async function computeEscalation(issueKey) {
     .map((link) => link.inwardIssue?.key || link.outwardIssue?.key)
     .filter(Boolean);
   // Cap the fan-out to stay within the Forge function time limit.
-  const linkedKeys = allKeys.slice(0, MAX_LINKED_REQUESTS);
+  const { found, truncated } = await collectJsmRequests(allKeys, getRequest, {
+    cap: MAX_LINKED_REQUESTS,
+  });
 
-  const requests = await Promise.all(linkedKeys.map(fetchRequest));
+  const requests = await Promise.all(found.map(fetchRequest));
 
   const signals = aggregateRequests(requests, orgTierMap || {});
   const suggestion = suggestPriority(signals, rulesConfig || DEFAULT_CONFIG);
 
   return {
     issueKey,
-    linkedCount: linkedKeys.length,
+    linkedCount: found.length,
     incomplete: requests.filter((request) => request.failed).length,
-    truncated: allKeys.length > MAX_LINKED_REQUESTS,
+    truncated,
     signals,
     suggestion,
   };

@@ -85,12 +85,12 @@ const App = () => {
         <SectionMessage appearance="warning">
           {incomplete > 0 && (
             <Text>
-              Data for {incomplete} of {linkedCount} linked issues could not be fully loaded. The
+              Data for {incomplete} of {linkedCount} linked requests could not be fully loaded. The
               suggested priority may be too low.
             </Text>
           )}
           {truncated && (
-            <Text>Only the first {linkedCount} linked issues were checked.</Text>
+            <Text>Not all linked issues were checked, so some requests may be missing.</Text>
           )}
         </SectionMessage>
       )}
