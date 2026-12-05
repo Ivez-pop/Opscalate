@@ -4,7 +4,8 @@
  * @param {Array<object>} [slaValues] `values` from the JSM request SLA response
  * @returns {number | null} minutes until the closest breach, -1 if a running SLA is
  *   already breached, null if there is no running SLA. Completed cycles are history
- *   and are ignored.
+ *   and are ignored. The `paused` flag is not read: a paused ongoing cycle counts
+ *   like a running one, using its remaining time at the pause.
  */
 export function extractNearestBreachMinutes(slaValues = []) {
   let nearest = null;
