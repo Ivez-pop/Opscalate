@@ -5,7 +5,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Opscalate-suii
+      title: Opscalate
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   jira:adminPage:
     - key: opscalate-admin-page
@@ -13,7 +13,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Opscalate-suii Settings
+      title: Opscalate Settings
   rovo:agent:
     - key: opscalate-escalation-analyst
       name: Opscalate Escalation Analyst
@@ -73,7 +73,7 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
-  id: ari:cloud:ecosystem::app/019c5deb-271f-41a1-a76f-8c83580d295c
+  id: ari:cloud:ecosystem::app/1fdd40c4-9d92-4a6e-904c-cd8d9ed5f00c
 permissions:
   scopes:
     - read:jira-work
