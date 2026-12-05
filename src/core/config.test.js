@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateAdminConfig } from './config.js';
+import { validateAdminConfig, thresholdOrderError } from './config.js';
 
 const rulesConfig = { spreadHighThreshold: 5, spreadHighestThreshold: 10, slaWarningMinutes: 240 };
 
@@ -18,4 +18,14 @@ test('Bad tiers, maps and thresholds are rejected', () => {
     assert.ok(validateAdminConfig({ orgTierMap: {}, rulesConfig: config }), String(bad));
   }
   assert.ok(validateAdminConfig());
+});
+
+test('High must be lower than Highest', () => {
+  for (const [high, highest] of [[10, 10], [11, 10]]) {
+    const config = { ...rulesConfig, spreadHighThreshold: high, spreadHighestThreshold: highest };
+    assert.match(validateAdminConfig({ orgTierMap: {}, rulesConfig: config }), /lower than/);
+  }
+  // The form passes the text field strings: compare them as numbers.
+  assert.equal(thresholdOrderError('9', '10'), null);
+  assert.ok(thresholdOrderError('10', '9'));
 });

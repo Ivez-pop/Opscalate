@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button,
   DynamicTable,
+  ErrorMessage,
   Heading,
   Inline,
   Label,
@@ -15,6 +16,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { orgKey } from '../core/aggregate.js';
+import { thresholdOrderError } from '../core/config.js';
 
 const TIER_OPTIONS = [
   { label: 'Standard', value: 'Standard' },
@@ -100,6 +102,10 @@ const AdminPage = () => {
   };
 
   const saveDisabled = locked || saving;
+  const thresholdError = thresholdOrderError(
+    rulesConfig.spreadHighThreshold,
+    rulesConfig.spreadHighestThreshold
+  );
 
   if (loading) {
     return (
@@ -212,9 +218,10 @@ const AdminPage = () => {
             />
           </Stack>
         </Inline>
+        {!locked && thresholdError && <ErrorMessage>{thresholdError}</ErrorMessage>}
         <Button
           appearance="primary"
-          isDisabled={saveDisabled}
+          isDisabled={saveDisabled || thresholdError !== null}
           onClick={() => handleSave(orgTierMap, rulesConfig)}
         >
           Save Thresholds

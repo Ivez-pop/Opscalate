@@ -7,6 +7,16 @@ const isPlainObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /**
+ * Shared by the server and the admin form.
+ * @returns {string | null} a message if High is not below Highest.
+ */
+export function thresholdOrderError(high, highest) {
+  return Number(high) >= Number(highest)
+    ? 'Customers for High must be lower than Customers for Highest.'
+    : null;
+}
+
+/**
  * @returns {string | null} a message describing the first problem, or null if valid.
  */
 export function validateAdminConfig({ orgTierMap, rulesConfig } = {}) {
@@ -25,5 +35,5 @@ export function validateAdminConfig({ orgTierMap, rulesConfig } = {}) {
       return `${key} must be a positive whole number.`;
     }
   }
-  return null;
+  return thresholdOrderError(rulesConfig.spreadHighThreshold, rulesConfig.spreadHighestThreshold);
 }

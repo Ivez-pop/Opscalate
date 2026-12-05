@@ -65,3 +65,14 @@ test('Only a permission refusal is marked forbidden, so the page can keep Save d
   assert.equal(invalid.ok, false);
   assert.equal(invalid.forbidden, undefined);
 });
+
+test('The resolver rejects High >= Highest and stores nothing', async () => {
+  forge.requestJira = async () => permission(true);
+  forge.store.clear();
+  const rulesConfig = { ...payload.rulesConfig, spreadHighThreshold: 10 };
+  const result = await handler.saveAdminConfig({ payload: { ...payload, rulesConfig } });
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /lower than/);
+  assert.equal(forge.store.size, 0);
+});
