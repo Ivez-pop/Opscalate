@@ -49,3 +49,15 @@ test('Corporate domain still falls back; an explicit field is unchanged', () => 
     orgSource: 'field',
   });
 });
+
+test('Names match and dedupe ignoring case and outer spaces; first spelling shown', () => {
+  const signals = aggregateRequests(
+    [
+      { key: 'SUP-1', organizationNames: [' Initech '] },
+      { key: 'SUP-2', organizationNames: ['INITECH', 'initech', '  '] },
+    ],
+    { 'iniTech  ': 'Enterprise', initech: 'Standard' }
+  );
+  assert.deepEqual(signals.organizations, [{ name: 'Initech', tier: 'Enterprise' }]);
+  assert.equal(signals.topTier, 'Enterprise');
+});

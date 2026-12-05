@@ -14,6 +14,7 @@ import ForgeReconciler, {
   Textfield,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { orgKey } from '../core/aggregate.js';
 
 const TIER_OPTIONS = [
   { label: 'Standard', value: 'Standard' },
@@ -83,7 +84,12 @@ const AdminPage = () => {
   const handleAddOrg = async () => {
     const trimmed = orgName.trim();
     if (!trimmed) return;
-    if (await handleSave({ ...orgTierMap, [trimmed]: orgTier }, rulesConfig)) {
+    // Update an existing mapping that differs only in case, rather than adding a second.
+    const matches = Object.keys(orgTierMap).filter((name) => orgKey(name) === orgKey(trimmed));
+    const nextMap = { ...orgTierMap };
+    matches.forEach((name) => delete nextMap[name]);
+    nextMap[matches[0] ?? trimmed] = orgTier;
+    if (await handleSave(nextMap, rulesConfig)) {
       setOrgName('');
     }
   };
