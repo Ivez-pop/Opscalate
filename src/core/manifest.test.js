@@ -13,8 +13,8 @@ test('Agent prompt covers partial data and missing organizations', () => {
     'truncated is true',
     'slaUnavailable is above 0',
     'say that the data is partial and which part',
-    'If organizations is empty, say there is no organization data.',
-    'Never state a tier without an organization.',
+    'Do not mention tiers unless the output has a non-empty organizations list',
+    "If organizations is empty, say 'No organization data' and do not mention tiers.",
   ]) {
     assert.ok(prompt.includes(phrase), phrase);
   }

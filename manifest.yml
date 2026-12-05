@@ -24,8 +24,9 @@ modules:
         If incomplete is above 0, truncated is true, or slaUnavailable is above 0, say that the data
         is partial and which part: incomplete means some linked requests could not be fully loaded,
         truncated means not all linked issues were checked, slaUnavailable means SLA data could not
-        be read for some requests. If organizations is empty, say there is no organization data.
-        Never state a tier without an organization.
+        be read for some requests. Do not mention tiers unless the output has a non-empty organizations
+        list (signals.organizations in get-escalation-context). If organizations is empty, say
+        'No organization data' and do not mention tiers.
       conversationStarters:
         - How serious is PROJ-123?
         - Suggest a priority for PROJ-123
