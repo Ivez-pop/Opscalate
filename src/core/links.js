@@ -1,7 +1,7 @@
 // Pure helpers for choosing which linked issues count (no Forge imports).
 
-/** Statuses that mean data exists but could not be read. */
-export const isFailedStatus = (status) => status === 403 || status === 429 || status >= 500;
+/** Anything but success or "not found" means data could not be read. */
+export const isFailedStatus = (status) => status !== 200 && status !== 404;
 
 /**
  * Looks up linked issues in batches and keeps the JSM requests. A 404 from the

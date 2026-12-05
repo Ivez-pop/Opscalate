@@ -24,7 +24,8 @@ test('More requests than the cap, or than can be probed, is truncated', async ()
   assert.deepEqual(unprobed, { found: [], truncated: true });
 });
 
-test('Only 403, 429 and 5xx count as failed', () => {
-  assert.deepEqual([403, 429, 500, 503].filter(isFailedStatus), [403, 429, 500, 503]);
-  assert.deepEqual([200, 400, 401, 404].filter(isFailedStatus), []);
+test('Every status except 200 and 404 counts as failed', () => {
+  const failing = [400, 401, 403, 429, 500, 503];
+  assert.deepEqual(failing.filter(isFailedStatus), failing);
+  assert.deepEqual([200, 404].filter(isFailedStatus), []);
 });
