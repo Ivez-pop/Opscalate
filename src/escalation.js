@@ -4,29 +4,13 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { aggregateRequests } from './core/aggregate.js';
 import { resolveOrganizations } from './core/organizations.js';
+import { extractNearestBreachMinutes } from './core/sla.js';
 import { suggestPriority, DEFAULT_CONFIG } from './core/rules.js';
 
 export const STORAGE_ORG_TIERS_KEY = 'opscalate:orgTierMap';
 export const STORAGE_RULES_CONFIG_KEY = 'opscalate:rulesConfig';
 const MAX_LINKED_REQUESTS = 25;
 const ORGANIZATIONS_FIELD_TYPE = 'com.atlassian.servicedesk:sd-customer-organizations';
-
-// Minutes until the closest SLA breach, -1 if already breached, null if no running SLA.
-function extractNearestBreachMinutes(slaValues = []) {
-  let nearest = null;
-  for (const sla of slaValues) {
-    const ongoing = sla?.ongoingCycle;
-    if (ongoing) {
-      if (ongoing.breached) return -1;
-      const millis = ongoing.remainingTime?.millis;
-      if (typeof millis === 'number') {
-        const mins = Math.round(millis / 60000);
-        if (nearest === null || mins < nearest) nearest = mins;
-      }
-    }
-  }
-  return nearest;
-}
 
 // Organizations are not part of the JSM request response. They live in a custom
 // field on the request's Jira issue, found by its schema type (the id varies per site).
@@ -49,6 +33,9 @@ async function fetchRequest(key) {
   const reqJson = reqRes.ok ? await reqRes.json() : null;
   const slaJson = slaRes.ok ? await slaRes.json() : null;
   const issueJson = issueRes.ok ? await issueRes.json() : null;
+
+  // DEBUG (unverified response shape): remove once checked in `forge logs`.
+  console.log('[OPSCALATE-DEBUG] sla values', key, JSON.stringify(slaJson?.values));
 
   return {
     key,

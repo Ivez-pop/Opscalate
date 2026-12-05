@@ -15,6 +15,11 @@ function maxPriority(current, candidate) {
   return PRIORITY_RANK[candidate] > PRIORITY_RANK[current] ? candidate : current;
 }
 
+function formatDuration(minutes) {
+  if (minutes % 60 !== 0) return `${minutes} minutes`;
+  return minutes === 60 ? '1 hour' : `${minutes / 60} hours`;
+}
+
 /**
  * Deterministic priority suggestion based on escalation signals.
  * @param {{ customers: number, topTier?: string, nearestBreachMinutes?: number | null }} signals
@@ -49,10 +54,10 @@ export function suggestPriority(signals, config = DEFAULT_CONFIG) {
   } else if (
     nearestBreachMinutes !== null &&
     nearestBreachMinutes > 0 &&
-    nearestBreachMinutes < cfg.slaWarningMinutes
+    nearestBreachMinutes <= cfg.slaWarningMinutes
   ) {
     priority = maxPriority(priority, 'Highest');
-    reasons.push('SLA breaches in under 4 hours');
+    reasons.push(`SLA breaches within ${formatDuration(cfg.slaWarningMinutes)}`);
   }
 
   if (reasons.length === 0) {
