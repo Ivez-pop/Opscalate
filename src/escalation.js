@@ -3,11 +3,13 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { aggregateRequests } from './core/aggregate.js';
+import { resolveOrganizations } from './core/organizations.js';
 import { suggestPriority, DEFAULT_CONFIG } from './core/rules.js';
 
 export const STORAGE_ORG_TIERS_KEY = 'opscalate:orgTierMap';
 export const STORAGE_RULES_CONFIG_KEY = 'opscalate:rulesConfig';
 const MAX_LINKED_REQUESTS = 25;
+const ORGANIZATIONS_FIELD_TYPE = 'com.atlassian.servicedesk:sd-customer-organizations';
 
 // Minutes until the closest SLA breach, -1 if already breached, null if no running SLA.
 function extractNearestBreachMinutes(slaValues = []) {
@@ -26,14 +28,27 @@ function extractNearestBreachMinutes(slaValues = []) {
   return nearest;
 }
 
+// Organizations are not part of the JSM request response. They live in a custom
+// field on the request's Jira issue, found by its schema type (the id varies per site).
+function readOrganizationsField(key, issueJson) {
+  const schema = issueJson?.schema || {};
+  const fieldId = Object.keys(schema).find((id) => schema[id]?.custom === ORGANIZATIONS_FIELD_TYPE);
+  const raw = fieldId ? issueJson.fields?.[fieldId] : undefined;
+  // DEBUG (unverified response shape): remove once checked in `forge logs`.
+  console.log('[OPSCALATE-DEBUG] organizations field', key, fieldId, JSON.stringify(raw));
+  return raw;
+}
+
 // Collects the signals for one linked JSM request, as the current user.
 async function fetchRequest(key) {
-  const [reqRes, slaRes] = await Promise.all([
+  const [reqRes, slaRes, issueRes] = await Promise.all([
     api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}`),
     api.asUser().requestJira(route`/rest/servicedeskapi/request/${key}/sla`),
+    api.asUser().requestJira(route`/rest/api/3/issue/${key}?expand=names,schema`),
   ]);
   const reqJson = reqRes.ok ? await reqRes.json() : null;
   const slaJson = slaRes.ok ? await slaRes.json() : null;
+  const issueJson = issueRes.ok ? await issueRes.json() : null;
 
   return {
     key,
@@ -42,11 +57,10 @@ async function fetchRequest(key) {
       reqJson?.reporter?.emailAddress ||
       reqJson?.reporter?.displayName ||
       null,
-    organizationName:
-      reqJson?.organizations?.[0]?.name ||
-      (reqJson?.reporter?.emailAddress?.includes('@')
-        ? reqJson.reporter.emailAddress.split('@')[1]
-        : null),
+    ...resolveOrganizations(
+      readOrganizationsField(key, issueJson),
+      reqJson?.reporter?.emailAddress
+    ),
     breachMinutes: slaJson?.values ? extractNearestBreachMinutes(slaJson.values) : null,
   };
 }

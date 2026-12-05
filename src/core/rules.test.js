@@ -80,9 +80,9 @@ test('Combined: Enterprise + SLA < 4 hours -> Highest with two reasons', () => {
 test('aggregateRequests deduplicates customers and computes topTier and nearestBreachMinutes', () => {
   const signals = aggregateRequests(
     [
-      { key: 'SUP-1', customerId: 'c1', organizationName: 'Acme', breachMinutes: 300 },
-      { key: 'SUP-2', customerId: 'c1', organizationName: 'Acme', breachMinutes: 120 },
-      { key: 'SUP-3', customerId: 'c2', organizationName: 'Globex', breachMinutes: 500 },
+      { key: 'SUP-1', customerId: 'c1', organizationNames: ['Acme'], breachMinutes: 300 },
+      { key: 'SUP-2', customerId: 'c1', organizationNames: ['Acme'], breachMinutes: 120 },
+      { key: 'SUP-3', customerId: 'c2', organizationNames: ['Globex'], breachMinutes: 500 },
     ],
     { Acme: 'Standard', Globex: 'Enterprise' }
   );

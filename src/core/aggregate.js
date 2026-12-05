@@ -9,7 +9,7 @@ const TIER_RANK = {
  * @param {Array<{
  *   key: string,
  *   customerId?: string,
- *   organizationName?: string,
+ *   organizationNames?: string[],
  *   breachMinutes?: number | null
  * }>} requests
  * @param {Record<string, 'Standard' | 'Premium' | 'Enterprise'>} orgTierMap
@@ -25,9 +25,9 @@ export function aggregateRequests(requests = [], orgTierMap = {}) {
       customerSet.add(req.customerId);
     }
 
-    if (req.organizationName) {
-      const tier = orgTierMap[req.organizationName] || 'Standard';
-      orgMap.set(req.organizationName, tier);
+    for (const name of req.organizationNames ?? []) {
+      const tier = orgTierMap[name] || 'Standard';
+      orgMap.set(name, tier);
       if ((TIER_RANK[tier] ?? 0) > (TIER_RANK[topTier] ?? 0)) {
         topTier = tier;
       }

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveOrganizations } from './organizations.js';
+import { aggregateRequests } from './aggregate.js';
+
+test('Several organizations on one request all count, highest tier wins', () => {
+  const org = resolveOrganizations([{ name: 'Acme' }, { name: 'Initech' }], 'a@example.com');
+  assert.deepEqual(org, { organizationNames: ['Acme', 'Initech'], orgSource: 'field' });
+
+  const signals = aggregateRequests([{ key: 'SUP-1', ...org }], { Initech: 'Enterprise' });
+  assert.equal(signals.topTier, 'Enterprise');
+  assert.deepEqual(signals.organizations, [
+    { name: 'Acme', tier: 'Standard' },
+    { name: 'Initech', tier: 'Enterprise' },
+  ]);
+});
+
+test('No organizations and no email gives an empty list', () => {
+  for (const value of [undefined, null, [], [{}]]) {
+    const org = resolveOrganizations(value, undefined);
+    assert.deepEqual(org, { organizationNames: [], orgSource: null });
+    assert.deepEqual(aggregateRequests([{ key: 'SUP-1', ...org }]).organizations, []);
+  }
+});
+
+test('Missing or empty field falls back to the email domain', () => {
+  for (const value of [undefined, null, []]) {
+    assert.deepEqual(resolveOrganizations(value, 'a@example.com'), {
+      organizationNames: ['example.com'],
+      orgSource: 'email-domain',
+    });
+  }
+});
