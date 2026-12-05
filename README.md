@@ -1,66 +1,104 @@
-# Opscalate
+# Opscalate-suii
 
-Opscalate is a Forge app for Jira that gives business and support teams the context behind escalated issues.
+**Opscalate-suii** is an Atlassian Forge app for Jira and Jira Service Management (JSM) that surfaces customer impact and SLA risk directly on escalated Jira issues, so engineers can set priority from evidence instead of guessing.
+
+It includes:
+- **Jira Issue Panel (`Opscalate-suii`)**: Shows distinct customer count, linked JSM requests, affected organizations & tiers, nearest SLA breach time, and a deterministic priority suggestion with reasons.
+- **Admin Settings (`Opscalate-suii Settings`)**: Maps organizations to tiers (`Standard`, `Premium`, `Enterprise`) and configures priority rule thresholds in Forge KVS (`@forge/kvs`).
+- **Rovo Agent (`Opscalate Escalation Analyst`)**: Answers questions in Rovo Chat using the same deterministic core logic (`get-escalation-context`, `suggest-priority`).
+- **MCP Server (`Opscalate MCP Server`)**: Exposes `get-escalation-context` and `suggest-priority` as tools via `rovo:mcp`.
+
+---
+
+## Architecture
+
+- `src/core/rules.js` — Deterministic `suggestPriority(signals, config)` rules engine (no Forge imports).
+- `src/core/aggregate.js` — `aggregateRequests(requests, orgTierMap)` to deduplicate customers, compute `topTier`, and find `nearestBreachMinutes`.
+- `src/core/rules.test.js` — Unit tests using `node:test`.
+- `src/resolvers/index.js` — Forge resolvers (`getEscalationContext`, `getAdminConfig`, `saveAdminConfig`) using `api.asUser().requestJira()` and `@forge/kvs`.
+- `src/frontend/index.jsx` — UI Kit issue panel (`@forge/react`).
+- `src/frontend/admin.jsx` — UI Kit admin settings page (`jira:adminPage`).
+- `src/rovo/actions.js` — Rovo action handlers (`getEscalationContextAction`, `suggestPriorityAction`).
+- `scripts/seed.mjs` — Node script to seed demo organizations, customers, Jira bugs, and linked JSM requests.
+
+---
+
+## Priority Rules
+
+The suggested priority is the highest priority requested by any firing rule:
+
+| Rule | Condition | Minimum Priority | Reason Shown |
+| --- | --- | --- | --- |
+| Tier | Any affected organization is `Enterprise` | `High` | Enterprise customer affected |
+| Spread | 5 or more distinct customers | `High` | 5 or more customers report this |
+| Spread, wide | 10 or more distinct customers | `Highest` | 10 or more customers report this |
+| SLA | Nearest SLA breach in under 4 hours | `Highest` | SLA breaches in under 4 hours |
+| SLA, breached | An SLA is already breached | `Highest` | SLA already breached |
+| Default | No rule fires | `Unchanged` | No escalation signal found |
+
+---
 
 ## Prerequisites
 
-- Node.js 22.x or 24.x (Forge CLI does not support other versions)
-- An Atlassian account with access to the `Opscalate` Developer Space
-- Access to the development Jira site (`ivez.atlassian.net`)
+- **Node.js** 22.x or 24.x
+- **Forge CLI** (`npm install -g @forge/cli`)
+- An Atlassian account and API token (https://go.atlassian.com/forge-cli-api-token)
+- A Jira + Jira Service Management site (e.g., `ivez.atlassian.net`)
 
-## Setup
+---
 
-1. Install Node.js 24 with nvm:
+## Setup & Deployment
 
-   ```bash
-   nvm install 24
-   nvm use 24
-   ```
-
-2. Install the Forge CLI:
-
-   ```bash
-   npm install -g @forge/cli
-   forge --version
-   ```
-
-3. Log in with an Atlassian API token. Create one at https://go.atlassian.com/forge-cli-api-token:
-
-   ```bash
-   forge login
-   ```
-
-4. Clone the repository and install dependencies:
-
-   ```bash
-   git clone https://github.com/Ivez-pop/Opscalate.git
-   cd Opscalate
+1. **Install dependencies:**
+   ```powershell
    npm install
    ```
 
-5. Deploy to the development environment:
-
-   ```bash
-   forge deploy
+2. **Log in to Forge CLI:**
+   ```powershell
+   forge login
    ```
 
-The app is already installed on `ivez.atlassian.net`. If you use a different site, run `forge install` and choose that site.
+3. **Lint, deploy, and install/upgrade:**
+   ```powershell
+   forge lint -e development
+   forge deploy --non-interactive -e development
+   forge install --non-interactive --upgrade --site ivez.atlassian.net --product jira -e development
+   ```
 
-## Development
+4. **Local development tunnel (optional):**
+   ```powershell
+   forge tunnel
+   ```
 
-Run the local tunnel, then open any issue on the development site. The issue panel loads your local code, so changes appear without redeploying:
+---
 
-```bash
-forge tunnel
+## Running Unit Tests
+
+```powershell
+node --test src/core/rules.test.js
 ```
 
-Edit the frontend in `src/frontend/` and the backend resolvers in `src/resolvers/`. Run `forge deploy` when you want changes in the development environment without the tunnel.
+---
 
-## Troubleshooting
+## Seeding Demo Data
 
-- `forge: command not found`: the global Forge install belongs to a different Node version. Run `nvm use 24`, then `npm install -g @forge/cli` again.
-- Peer dependency warnings during `npm install`: expected. Do not run `npm audit fix --force`.
+Set your site credentials and project keys, then run `scripts/seed.mjs`:
 
-## Support
+```powershell
+$env:JIRA_SITE="ivez.atlassian.net"
+$env:JIRA_EMAIL="your-email@example.com"
+$env:JIRA_API_TOKEN="your-api-token"
+$env:JSM_PROJECT_KEY="SUP"
+$env:JIRA_PROJECT_KEY="ENG"
+node scripts/seed.mjs
+```
 
-See https://developer.atlassian.com/platform/forge/get-help/ for Forge help.
+---
+
+## Testing Checklist
+
+1. **Admin Page:** Go to **Jira admin settings → Marketplace apps → Opscalate-suii Settings**, map organizations to tiers (`Standard`, `Premium`, `Enterprise`), and save thresholds.
+2. **Issue Panel:** Open a Jira Bug linked to JSM requests and expand **Opscalate-suii** to verify customer count, organizations/tiers, nearest SLA breach, suggested priority, and reasons.
+3. **Rovo Agent:** Open **Rovo Chat**, select **Opscalate Escalation Analyst**, and ask `"How serious is <BUG-KEY>?"`.
+4. **Logs:** Run `forge logs -e development --since 15m` to inspect backend resolver/action logs.
