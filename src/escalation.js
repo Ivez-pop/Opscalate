@@ -15,13 +15,10 @@ const ORGANIZATIONS_FIELD_TYPE = 'com.atlassian.servicedesk:sd-customer-organiza
 
 // Organizations are not part of the JSM request response. They live in a custom
 // field on the request's Jira issue, found by its schema type (the id varies per site).
-function readOrganizationsField(key, issueJson) {
+function readOrganizationsField(issueJson) {
   const schema = issueJson?.schema || {};
   const fieldId = Object.keys(schema).find((id) => schema[id]?.custom === ORGANIZATIONS_FIELD_TYPE);
-  const raw = fieldId ? issueJson.fields?.[fieldId] : undefined;
-  // DEBUG (unverified response shape): remove once checked in `forge logs`.
-  console.log('[OPSCALATE-DEBUG] organizations field', key, fieldId, JSON.stringify(raw));
-  return raw;
+  return fieldId ? issueJson.fields?.[fieldId] : undefined;
 }
 
 const getRequest = (key) =>
@@ -37,9 +34,6 @@ async function fetchRequest({ key, res: reqRes }) {
   const slaJson = slaRes.ok ? await slaRes.json() : null;
   const issueJson = issueRes.ok ? await issueRes.json() : null;
 
-  // DEBUG (unverified response shape): remove once checked in `forge logs`.
-  console.log('[OPSCALATE-DEBUG] sla values', key, JSON.stringify(slaJson?.values));
-
   return {
     key,
     ...assessResponses(reqRes, slaRes, issueRes),
@@ -49,7 +43,7 @@ async function fetchRequest({ key, res: reqRes }) {
       reqJson?.reporter?.displayName ||
       null,
     ...resolveOrganizations(
-      readOrganizationsField(key, issueJson),
+      readOrganizationsField(issueJson),
       reqJson?.reporter?.emailAddress
     ),
     breachMinutes: slaJson?.values ? extractNearestBreachMinutes(slaJson.values) : null,

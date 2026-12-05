@@ -5,8 +5,6 @@ import assert from 'node:assert/strict';
 const { computeEscalation } = await import('../escalation.js');
 const { formatSla } = await import('./format.js');
 const { getEscalationContextAction, suggestPriorityAction } = await import('../rovo/actions.js');
-// The code logs raw Jira data for debugging; keep test output readable.
-console.log = () => {};
 
 test('A plain Jira link (request API 404) is skipped silently', async () => {
   const calls = fakeSite(['SUP-1', 'ENG-9', 'SUP-2'], {

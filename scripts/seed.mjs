@@ -11,6 +11,8 @@
  *
  * --dry-run  Print the API calls a run against an empty site would make. Only JIRA_SITE
  *            is needed and nothing is sent. Lookups of existing data are not simulated.
+ * After seeding, map "Initech Enterprise" to Enterprise in Opscalate Settings.
+ *
  * --many     Also create one bug with 26 linked requests, to test the panel's 25 cap.
  */
 
@@ -82,7 +84,9 @@ async function api(path, options = {}) {
   });
   const text = await res.text();
   if (!res.ok) {
-    throw new Error(`${options.method || 'GET'} ${path} -> HTTP ${res.status}: ${text}`);
+    // The query string and response body are left out: they can contain personal data.
+    const route = path.split('?')[0];
+    throw new Error(`${options.method || 'GET'} ${route} -> HTTP ${res.status}`);
   }
   return text ? JSON.parse(text) : null;
 }
@@ -149,8 +153,6 @@ async function findIssueKey(projectKey, summary) {
     const params = new URLSearchParams({ jql, fields: 'summary', maxResults: '100' });
     if (nextPageToken) params.set('nextPageToken', nextPageToken);
     const data = await api(`/rest/api/3/search/jql?${params}`);
-    // DEBUG (unverified response shape): remove once checked.
-    console.log('[OPSCALATE-DEBUG] search result', JSON.stringify(data));
     // An unexpected shape throws here, rather than silently creating duplicates.
     const match = data.issues.find((issue) => issue.fields.summary === summary);
     if (match) return match.key;
@@ -222,9 +224,9 @@ async function main() {
         method: 'POST',
         body: JSON.stringify({ organizationId: org.id }),
       });
-      console.log(`Organization ready: ${name} (${org.id})`);
+      console.log(`Organization ready (${org.id})`);
     } catch (err) {
-      console.warn(`Org "${name}" failed: ${err.message}`);
+      console.warn(`An organization failed: ${err.message}`);
     }
   }
 
@@ -249,17 +251,15 @@ async function main() {
       account = await findCustomer(c.name, c.email);
       if (!account) throw err;
     }
-    // DEBUG (unverified response shape): remove once checked.
-    console.log('[OPSCALATE-DEBUG] customer accountId', c.name, account.accountId);
-    if (!account.accountId) throw new Error(`No accountId for customer "${c.name}".`);
+    if (!account.accountId) throw new Error('A customer came back without an accountId.');
     accountIds[c.email] = account.accountId;
 
-    if (!orgIds[c.org]) throw new Error(`Organization "${c.org}" is not available.`);
+    if (!orgIds[c.org]) throw new Error('The organization for a customer is not available.');
     await api(`/rest/servicedeskapi/organization/${orgIds[c.org]}/user`, {
       method: 'POST',
       body: JSON.stringify({ accountIds: [account.accountId] }),
     });
-    console.log(`Customer ready: ${c.name} in ${c.org}`);
+    console.log(`Customer ${Object.keys(accountIds).length} of ${customers.length} ready`);
   }
 
   // 3. Create 3 contrasting Jira Bugs
@@ -308,7 +308,7 @@ async function main() {
     console.log(`Linked ${requestKey} -> ${item.bug}`);
   }
 
-  console.log('Seed complete! Map "Initech Enterprise" -> Enterprise in Opscalate Settings.');
+  console.log('Seed complete! Set the Enterprise tier in Opscalate Settings (see this script).');
 }
 
 main().catch((err) => {
