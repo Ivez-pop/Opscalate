@@ -20,18 +20,6 @@ resolver.define('getEscalationContext', async (req) => {
   return computeEscalation(issueKey);
 });
 
-resolver.define('getAdminConfig', async () => {
-  const [orgTierMap, rulesConfig] = await Promise.all([
-    kvs.get(STORAGE_ORG_TIERS_KEY),
-    kvs.get(STORAGE_RULES_CONFIG_KEY),
-  ]);
-
-  return {
-    orgTierMap: orgTierMap || {},
-    rulesConfig: { ...DEFAULT_CONFIG, ...(rulesConfig || {}) },
-  };
-});
-
 // Resolvers are callable from every module of the app, including the issue panel,
 // so the admin page alone does not protect this. Check the permission here.
 async function isJiraAdmin() {
@@ -42,6 +30,22 @@ async function isJiraAdmin() {
   const body = await res.json();
   return body.permissions?.ADMINISTER?.havePermission === true;
 }
+
+resolver.define('getAdminConfig', async () => {
+  if (!(await isJiraAdmin())) {
+    return { ok: false, error: 'Only Jira administrators can view these settings.' };
+  }
+
+  const [orgTierMap, rulesConfig] = await Promise.all([
+    kvs.get(STORAGE_ORG_TIERS_KEY),
+    kvs.get(STORAGE_RULES_CONFIG_KEY),
+  ]);
+
+  return {
+    orgTierMap: orgTierMap || {},
+    rulesConfig: { ...DEFAULT_CONFIG, ...(rulesConfig || {}) },
+  };
+});
 
 // Returns { ok: false, error } instead of throwing so the page gets the exact message.
 resolver.define('saveAdminConfig', async (req) => {

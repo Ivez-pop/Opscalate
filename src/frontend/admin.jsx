@@ -38,6 +38,8 @@ const AdminPage = () => {
   useEffect(() => {
     invoke('getAdminConfig')
       .then((res) => {
+        // A refusal is handled like any load failure: show it and keep Save disabled.
+        if (res.error) throw new Error(res.error);
         setOrgTierMap(res.orgTierMap || {});
         setRulesConfig(res.rulesConfig || {});
         setLoading(false);
