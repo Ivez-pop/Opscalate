@@ -23,3 +23,11 @@ test('A plain Jira link (request API 404) is skipped silently', async () => {
     '/rest/servicedeskapi/request/ENG-9',
   ]);
 });
+
+test('A request linked twice is fetched and counted once', async () => {
+  const calls = fakeSite(['SUP-1', 'SUP-1'], { 'SUP-1': { customer: 'c1' } });
+  const result = await computeEscalation('ENG-1');
+
+  assert.equal(result.linkedCount, 1);
+  assert.equal(calls.filter((path) => path.endsWith('/SUP-1/sla')).length, 1);
+});

@@ -72,9 +72,14 @@ export async function computeEscalation(issueKey) {
   }
 
   const issueData = await issueRes.json();
-  const allKeys = (issueData.fields?.issuelinks || [])
-    .map((link) => link.inwardIssue?.key || link.outwardIssue?.key)
-    .filter(Boolean);
+  // Two issues can be linked more than once (different link types), hence the Set.
+  const allKeys = [
+    ...new Set(
+      (issueData.fields?.issuelinks || [])
+        .map((link) => link.inwardIssue?.key || link.outwardIssue?.key)
+        .filter(Boolean)
+    ),
+  ];
   // Cap the fan-out to stay within the Forge function time limit.
   const { found, truncated } = await collectJsmRequests(allKeys, getRequest, {
     cap: MAX_LINKED_REQUESTS,
