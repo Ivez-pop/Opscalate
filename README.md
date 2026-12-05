@@ -73,6 +73,21 @@ The suggested priority is the highest priority requested by any firing rule:
 
 ---
 
+## Local testing
+
+The committed `app.id` is the production app. For local testing, each teammate registers their own app under their own name, then tells Git to ignore their local manifest:
+
+```bash
+forge register <your-app-name>
+git update-index --skip-worktree manifest.yml
+```
+
+Your own app ID is then never committed. Installs of your development app show a `DEV` lozenge.
+
+While the flag is set, Git also hides your other `manifest.yml` edits, and a pull that changes the file can fail. To commit or pull a real manifest change, run `git update-index --no-skip-worktree manifest.yml`, keep the committed `app.id` in what you commit, then set the flag again.
+
+---
+
 ## Running Unit Tests
 
 ```powershell
