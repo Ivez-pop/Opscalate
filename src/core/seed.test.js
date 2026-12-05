@@ -9,13 +9,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const seed = fileURLToPath(new URL('../../scripts/seed.mjs', import.meta.url));
+const FAKE_SITE = 'opscalate-test-fake.atlassian.net';
 
 function run(preload, args, env) {
   const hook = new URL(`./testing/${preload}`, import.meta.url).href;
   return spawnSync(process.execPath, ['--import', hook, seed, ...args], { env, encoding: 'utf8' });
 }
 const dryRun = (...args) =>
-  run('noNetwork.mjs', ['--dry-run', ...args], { JIRA_SITE: 'fake.invalid' });
+  run('noNetwork.mjs', ['--dry-run', ...args], { JIRA_SITE: FAKE_SITE });
 const matches = (text, pattern) => text.split('\n').filter((line) => pattern.test(line)).length;
 const CREATE_REQUEST = /^\[dry-run\] POST \S+\/rest\/servicedeskapi\/request /;
 
@@ -23,12 +24,12 @@ test('--dry-run prints the calls and uses no network or credentials', () => {
   const { status, stdout, stderr } = dryRun();
   assert.equal(status, 0, stderr);
   assert.equal(matches(stdout, CREATE_REQUEST), 9);
-  assert.equal(matches(stdout, /POST https:\/\/fake\.invalid\/rest\/api\/3\/issueLink/), 9);
+  assert.equal(matches(stdout, /POST https:\/\/opscalate-test-fake\.atlassian\.net\/rest\/api\/3\/issueLink/), 9);
   assert.doesNotMatch(stdout + stderr, /Network call attempted|Authorization|Basic /);
 });
 
 test('Required variables and unknown arguments stop the script before any call', () => {
-  const env = { JIRA_SITE: 'fake.invalid', JIRA_EMAIL: 'x', JIRA_API_TOKEN: 'x' };
+  const env = { JIRA_SITE: FAKE_SITE, JIRA_EMAIL: 'x', JIRA_API_TOKEN: 'x' };
   for (const missing of Object.keys(env)) {
     const partial = { ...env, [missing]: '' };
     const { status, stderr } = run('noNetwork.mjs', [], partial);
@@ -48,7 +49,7 @@ function seedRuns(...argLists) {
   const dir = mkdtempSync(join(tmpdir(), 'opscalate-seed-'));
   const file = join(dir, 'state.json');
   const env = {
-    JIRA_SITE: 'fake.invalid',
+    JIRA_SITE: FAKE_SITE,
     JIRA_EMAIL: 'x',
     JIRA_API_TOKEN: 'x',
     FAKE_JIRA_STATE: file,
@@ -85,4 +86,25 @@ test('Only --many creates a bug with 26 linked requests, and it survives a rerun
   assert.equal(Math.max(...perBug(many)), 26);
   assert.deepEqual(again, many);
   assert.equal(matches(dryRun('--many').stdout, CREATE_REQUEST), 35);
+});
+
+test('Only <name>.atlassian.net is accepted, before anything is sent', () => {
+  for (const site of [
+    'example.com',
+    'atlassian.net',
+    'x.atlassian.net.example.com',
+    'x.atlassian.net@example.com',
+    'example.com#.atlassian.net',
+    'x.atlassian.net/path',
+    'x.atlassian.net:8080',
+    'https://x.atlassian.net',
+    'a.b.atlassian.net',
+    'x.atlassian.net\n',
+  ]) {
+    const env = { JIRA_SITE: site, JIRA_EMAIL: 'x', JIRA_API_TOKEN: 'x' };
+    const { status, stderr } = run('noNetwork.mjs', [], env);
+    assert.equal(status, 1, site);
+    assert.match(stderr, /must be <name>\.atlassian\.net/);
+    assert.doesNotMatch(stderr, /Network call attempted/);
+  }
 });

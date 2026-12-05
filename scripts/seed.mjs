@@ -38,6 +38,12 @@ if (!SITE) {
   process.exit(1);
 }
 
+// The API token is sent to this host, so accept nothing but a bare Cloud hostname.
+if (!/^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i.test(SITE)) {
+  console.error('Error: JIRA_SITE must be <name>.atlassian.net, with no scheme or path.');
+  process.exit(1);
+}
+
 if (!DRY_RUN && (!EMAIL || !TOKEN)) {
   console.error('Error: Set JIRA_EMAIL and JIRA_API_TOKEN environment variables.');
   process.exit(1);
