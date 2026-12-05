@@ -10,11 +10,17 @@
  *   node scripts/seed.mjs
  */
 
-const SITE = process.env.JIRA_SITE || 'ivez.atlassian.net';
+const SITE = process.env.JIRA_SITE;
 const EMAIL = process.env.JIRA_EMAIL;
 const TOKEN = process.env.JIRA_API_TOKEN;
 const JSM_KEY = process.env.JSM_PROJECT_KEY || 'SUP';
 const JIRA_KEY = process.env.JIRA_PROJECT_KEY || 'ENG';
+
+// No default site: seeding writes data, so the target must be chosen explicitly.
+if (!SITE) {
+  console.error('Error: Set JIRA_SITE (for example your-site.atlassian.net).');
+  process.exit(1);
+}
 
 if (!EMAIL || !TOKEN) {
   console.error('Error: Set JIRA_EMAIL and JIRA_API_TOKEN environment variables.');
@@ -59,6 +65,16 @@ async function getRequestTypeId(serviceDeskId) {
   return rt.id;
 }
 
+// Organization names must be matched across all pages, or a rerun would fail to find them.
+async function findOrg(name) {
+  for (let start = 0; ; ) {
+    const page = await api(`/rest/servicedeskapi/organization?start=${start}&limit=50`);
+    const org = page.values.find((o) => o.name === name);
+    if (org || page.isLastPage || page.values.length === 0) return org;
+    start += page.values.length;
+  }
+}
+
 async function createOrg(name) {
   return api('/rest/servicedeskapi/organization', {
     method: 'POST',
@@ -73,6 +89,36 @@ async function createCustomer(displayName, email) {
   });
 }
 
+// createCustomer fails for an existing email, so a rerun has to look the account up.
+async function findCustomer(displayName, email) {
+  const users = await api(`/rest/api/3/user/search?query=${encodeURIComponent(email)}`);
+  // The email can be hidden by privacy settings; then require the exact display name.
+  return (
+    users.find((u) => u.emailAddress === email) ||
+    users.find((u) => !u.emailAddress && u.displayName === displayName)
+  );
+}
+
+// Returns the key of an issue in the project with exactly this summary, if any.
+async function findIssueKey(projectKey, summary) {
+  // `~` is a word search and rejects some punctuation, so search words, then compare exactly.
+  const words = summary.replace(/[^A-Za-z0-9]+/g, ' ').trim();
+  const jql = `project = "${projectKey}" AND summary ~ "${words}"`;
+  let nextPageToken;
+  do {
+    const params = new URLSearchParams({ jql, fields: 'summary', maxResults: '100' });
+    if (nextPageToken) params.set('nextPageToken', nextPageToken);
+    const data = await api(`/rest/api/3/search/jql?${params}`);
+    // DEBUG (unverified response shape): remove once checked.
+    console.log('[OPSCALATE-DEBUG] search result', JSON.stringify(data));
+    // An unexpected shape throws here, rather than silently creating duplicates.
+    const match = data.issues.find((issue) => issue.fields.summary === summary);
+    if (match) return match.key;
+    nextPageToken = data.nextPageToken;
+  } while (nextPageToken);
+  return null;
+}
+
 async function createJiraBug(summary) {
   return api('/rest/api/3/issue', {
     method: 'POST',
@@ -84,6 +130,15 @@ async function createJiraBug(summary) {
       },
     }),
   });
+}
+
+async function findOrCreateJiraBug(summary) {
+  const key = await findIssueKey(JIRA_KEY, summary);
+  if (key) {
+    console.log(`Bug exists, skipped: ${key}`);
+    return { key };
+  }
+  return createJiraBug(summary);
 }
 
 async function createJsmRequest(serviceDeskId, requestTypeId, summary, raiseOnBehalfOf) {
@@ -116,47 +171,62 @@ async function main() {
   const requestTypeId = await getRequestTypeId(serviceDeskId);
   console.log(`Service Desk ID: ${serviceDeskId}, Request Type ID: ${requestTypeId}`);
 
-  // 1. Create 3 organizations
+  // 1. Create 3 organizations (or reuse them)
   const orgNames = ['Acme Standard', 'Globex Premium', 'Initech Enterprise'];
+  const orgIds = {};
   for (const name of orgNames) {
     try {
-      const org = await createOrg(name);
+      const org = (await findOrg(name)) || (await createOrg(name));
+      orgIds[name] = org.id;
       await api(`/rest/servicedeskapi/servicedesk/${serviceDeskId}/organization`, {
         method: 'POST',
         body: JSON.stringify({ organizationId: org.id }),
       });
-      console.log(`Created & attached org: ${name} (${org.id})`);
+      console.log(`Organization ready: ${name} (${org.id})`);
     } catch (err) {
-      console.warn(`Org "${name}" skipped: ${err.message}`);
+      console.warn(`Org "${name}" failed: ${err.message}`);
     }
   }
 
-  // 2. Create 8 demo customers
+  // 2. Create 8 demo customers (or reuse them) and add each to its organization
   const customers = [
-    { name: 'Alice Standard', email: 'alice.std@example.com' },
-    { name: 'Bob Enterprise', email: 'bob.ent@example.com' },
-    { name: 'Carol Enterprise', email: 'carol.ent@example.com' },
-    { name: 'Dave Enterprise', email: 'dave.ent@example.com' },
-    { name: 'Eve Enterprise', email: 'eve.ent@example.com' },
-    { name: 'Frank Enterprise', email: 'frank.ent@example.com' },
-    { name: 'Grace Enterprise', email: 'grace.ent@example.com' },
-    { name: 'Heidi Premium', email: 'heidi.prem@example.com' },
+    { name: 'Alice Standard', email: 'alice.std@example.com', org: 'Acme Standard' },
+    { name: 'Bob Enterprise', email: 'bob.ent@example.com', org: 'Initech Enterprise' },
+    { name: 'Carol Enterprise', email: 'carol.ent@example.com', org: 'Initech Enterprise' },
+    { name: 'Dave Enterprise', email: 'dave.ent@example.com', org: 'Initech Enterprise' },
+    { name: 'Eve Enterprise', email: 'eve.ent@example.com', org: 'Initech Enterprise' },
+    { name: 'Frank Enterprise', email: 'frank.ent@example.com', org: 'Initech Enterprise' },
+    { name: 'Grace Enterprise', email: 'grace.ent@example.com', org: 'Initech Enterprise' },
+    { name: 'Heidi Premium', email: 'heidi.prem@example.com', org: 'Globex Premium' },
   ];
 
+  const accountIds = {};
   for (const c of customers) {
+    let account;
     try {
-      await createCustomer(c.name, c.email);
-      console.log(`Created customer: ${c.email}`);
+      account = await createCustomer(c.name, c.email);
     } catch (err) {
-      console.warn(`Customer "${c.email}" skipped: ${err.message}`);
+      account = await findCustomer(c.name, c.email);
+      if (!account) throw err;
     }
+    // DEBUG (unverified response shape): remove once checked.
+    console.log('[OPSCALATE-DEBUG] customer accountId', c.name, account.accountId);
+    if (!account.accountId) throw new Error(`No accountId for customer "${c.name}".`);
+    accountIds[c.email] = account.accountId;
+
+    if (!orgIds[c.org]) throw new Error(`Organization "${c.org}" is not available.`);
+    await api(`/rest/servicedeskapi/organization/${orgIds[c.org]}/user`, {
+      method: 'POST',
+      body: JSON.stringify({ accountIds: [account.accountId] }),
+    });
+    console.log(`Customer ready: ${c.name} in ${c.org}`);
   }
 
   // 3. Create 3 contrasting Jira Bugs
-  const bugA = await createJiraBug('Bug A: Minor UI alignment issue on settings');
-  const bugB = await createJiraBug('Bug B: Checkout fails for SSO enterprise users');
-  const bugC = await createJiraBug('Bug C: Webhook delivery timeout');
-  console.log(`Created Bugs: ${bugA.key}, ${bugB.key}, ${bugC.key}`);
+  const bugA = await findOrCreateJiraBug('Bug A: Minor UI alignment issue on settings');
+  const bugB = await findOrCreateJiraBug('Bug B: Checkout fails for SSO enterprise users');
+  const bugC = await findOrCreateJiraBug('Bug C: Webhook delivery timeout');
+  console.log(`Bugs ready: ${bugA.key}, ${bugB.key}, ${bugC.key}`);
 
   // 4. Create & link JSM requests
   const linkPlan = [
@@ -172,9 +242,21 @@ async function main() {
   ];
 
   for (const item of linkPlan) {
-    const req = await createJsmRequest(serviceDeskId, requestTypeId, item.summary, item.customer);
-    await linkIssues(req.issueKey, item.bug);
-    console.log(`Linked ${req.issueKey} -> ${item.bug}`);
+    let requestKey = await findIssueKey(JSM_KEY, item.summary);
+    if (requestKey) {
+      console.log(`Request exists, not recreated: ${requestKey}`);
+    } else {
+      const req = await createJsmRequest(
+        serviceDeskId,
+        requestTypeId,
+        item.summary,
+        accountIds[item.customer]
+      );
+      requestKey = req.issueKey;
+    }
+    // Link existing requests too, in case an earlier run stopped before linking.
+    await linkIssues(requestKey, item.bug);
+    console.log(`Linked ${requestKey} -> ${item.bug}`);
   }
 
   console.log('Seed complete! Map "Initech Enterprise" -> Enterprise in Opscalate-suii Settings.');
