@@ -11,22 +11,7 @@ import ForgeReconciler, {
   Text,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-
-function formatBreachTime(minutes) {
-  if (minutes === null || minutes === undefined) return 'No active SLA';
-  if (minutes <= 0) return 'Already breached';
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-}
-
-// A null time only means "no SLA" if every SLA could actually be read.
-function formatSla(minutes, unavailable) {
-  if (!unavailable) return formatBreachTime(minutes);
-  if (minutes === null || minutes === undefined) return 'SLA unavailable';
-  return `${formatBreachTime(minutes)} (SLA unavailable for ${unavailable})`;
-}
+import { formatSla } from '../core/format.js';
 
 function priorityAppearance(priority) {
   if (priority === 'Highest') return 'removed';

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { computeEscalation } = await import('../escalation.js');
+const { formatSla } = await import('./format.js');
 // The code logs raw Jira data for debugging; keep test output readable.
 console.log = () => {};
 
@@ -65,4 +66,27 @@ test('101 links: scanning stops at 100, truncated', async () => {
   assert.equal(result.linkedCount, 0);
   assert.equal(result.truncated, true);
   assert.equal(count(calls, /\/request\/SUP-\d+$/), 100);
+});
+
+test('SLA call 403 or 404: unavailable and incomplete, no SLA rule, never "no SLA"', async () => {
+  for (const slaStatus of [403, 404]) {
+    // The body would breach if it were wrongly read.
+    const sla = [{ ongoingCycle: { breached: true } }];
+    fakeSite(['SUP-1'], { 'SUP-1': { customer: 'c1', slaStatus, sla } });
+    const result = await computeEscalation('ENG-1');
+
+    assert.equal(result.slaUnavailable, 1);
+    assert.equal(result.incomplete, 1);
+    assert.equal(result.signals.nearestBreachMinutes, null);
+    assert.deepEqual(result.suggestion.reasons, ['No escalation signal found']);
+    const text = formatSla(result.signals.nearestBreachMinutes, result.slaUnavailable);
+    assert.equal(text, 'SLA unavailable');
+  }
+});
+
+test('Panel SLA text', () => {
+  assert.equal(formatSla(null, 0), 'No active SLA');
+  assert.equal(formatSla(-1, 0), 'Already breached');
+  assert.equal(formatSla(125, 0), '2h 5m');
+  assert.equal(formatSla(45, 2), '45m (SLA unavailable for 2)');
 });
