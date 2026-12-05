@@ -32,7 +32,7 @@ const AdminPage = () => {
   const [orgTier, setOrgTier] = useState('Enterprise');
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -47,7 +47,7 @@ const AdminPage = () => {
       .catch((err) => {
         setStatus({ type: 'error', text: err?.message || 'Failed to load settings' });
         // Saving the empty form would overwrite the stored settings.
-        setLoadFailed(true);
+        setLocked(true);
         setLoading(false);
       });
   }, []);
@@ -66,6 +66,8 @@ const AdminPage = () => {
           slaWarningMinutes: Number(nextConfig.slaWarningMinutes),
         },
       });
+      // A permission refusal stays until reload; other errors can be corrected and retried.
+      if (res?.forbidden) setLocked(true);
       if (!res?.ok) throw new Error(res?.error);
       setOrgTierMap(nextMap);
       setStatus({ type: 'success', text: 'Settings saved.' });
@@ -91,7 +93,7 @@ const AdminPage = () => {
     return handleSave(nextMap, rulesConfig);
   };
 
-  const saveDisabled = loadFailed || saving;
+  const saveDisabled = locked || saving;
 
   if (loading) {
     return (

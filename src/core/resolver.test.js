@@ -54,3 +54,14 @@ test('An administrator can save and read back', async () => {
   assert.deepEqual(await handler.saveAdminConfig({ payload }), { ok: true });
   assert.deepEqual((await handler.getAdminConfig({})).orgTierMap, { Acme: 'Premium' });
 });
+
+test('Only a permission refusal is marked forbidden, so the page can keep Save disabled', async () => {
+  forge.requestJira = async () => permission(false);
+  assert.equal((await handler.saveAdminConfig({ payload })).forbidden, true);
+  assert.equal((await handler.getAdminConfig({})).forbidden, true);
+
+  forge.requestJira = async () => permission(true);
+  const invalid = await handler.saveAdminConfig({ payload: {} });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.forbidden, undefined);
+});

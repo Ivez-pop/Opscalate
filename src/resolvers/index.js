@@ -33,7 +33,7 @@ async function isJiraAdmin() {
 
 resolver.define('getAdminConfig', async () => {
   if (!(await isJiraAdmin())) {
-    return { ok: false, error: 'Only Jira administrators can view these settings.' };
+    return { ok: false, forbidden: true, error: 'Only Jira administrators can view these settings.' };
   }
 
   const [orgTierMap, rulesConfig] = await Promise.all([
@@ -50,7 +50,12 @@ resolver.define('getAdminConfig', async () => {
 // Returns { ok: false, error } instead of throwing so the page gets the exact message.
 resolver.define('saveAdminConfig', async (req) => {
   if (!(await isJiraAdmin())) {
-    return { ok: false, error: 'Only Jira administrators can change these settings.' };
+    // `forbidden` tells the page to keep Save disabled, unlike a validation error.
+    return {
+      ok: false,
+      forbidden: true,
+      error: 'Only Jira administrators can change these settings.',
+    };
   }
 
   const { orgTierMap, rulesConfig } = req.payload || {};
