@@ -95,7 +95,7 @@ const AdminPage = () => {
     return (
       <Inline space="space.100" alignBlock="center">
         <Spinner size="small" />
-        <Text>Loading Opscalate-suii settings...</Text>
+        <Text>Loading Opscalate settings...</Text>
       </Inline>
     );
   }
@@ -118,7 +118,7 @@ const AdminPage = () => {
 
   return (
     <Stack space="space.200">
-      <Heading as="h2">Opscalate-suii Settings</Heading>
+      <Heading as="h2">Opscalate Settings</Heading>
       {status && (
         <SectionMessage appearance={status.type}>
           <Text>{status.text}</Text>

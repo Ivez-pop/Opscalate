@@ -1,10 +1,10 @@
-# Opscalate-suii
+# Opscalate
 
-**Opscalate-suii** is an Atlassian Forge app for Jira and Jira Service Management (JSM) that surfaces customer impact and SLA risk directly on escalated Jira issues, so engineers can set priority from evidence instead of guessing.
+**Opscalate** is an Atlassian Forge app for Jira and Jira Service Management (JSM) that surfaces customer impact and SLA risk directly on escalated Jira issues, so engineers can set priority from evidence instead of guessing.
 
 It includes:
-- **Jira Issue Panel (`Opscalate-suii`)**: Shows distinct customer count, linked JSM requests, affected organizations & tiers, nearest SLA breach time, and a deterministic priority suggestion with reasons.
-- **Admin Settings (`Opscalate-suii Settings`)**: Maps organizations to tiers (`Standard`, `Premium`, `Enterprise`) and configures priority rule thresholds in Forge KVS (`@forge/kvs`).
+- **Jira Issue Panel (`Opscalate`)**: Shows distinct customer count, linked JSM requests, affected organizations & tiers, nearest SLA breach time, and a deterministic priority suggestion with reasons.
+- **Admin Settings (`Opscalate Settings`)**: Maps organizations to tiers (`Standard`, `Premium`, `Enterprise`) and configures priority rule thresholds in Forge KVS (`@forge/kvs`).
 - **Rovo Agent (`Opscalate Escalation Analyst`)**: Answers questions in Rovo Chat using the same deterministic core logic (`get-escalation-context`, `suggest-priority`).
 - **MCP Server (`Opscalate MCP Server`)**: Exposes `get-escalation-context` and `suggest-priority` as tools via `rovo:mcp`.
 
@@ -113,7 +113,7 @@ node scripts/seed.mjs
 
 ## Testing Checklist
 
-1. **Admin Page:** Go to **Jira admin settings → Marketplace apps → Opscalate-suii Settings**, map organizations to tiers (`Standard`, `Premium`, `Enterprise`), and save thresholds.
-2. **Issue Panel:** Open a Jira Bug linked to JSM requests and expand **Opscalate-suii** to verify customer count, organizations/tiers, nearest SLA breach, suggested priority, and reasons.
+1. **Admin Page:** Go to **Jira admin settings → Marketplace apps → Opscalate Settings**, map organizations to tiers (`Standard`, `Premium`, `Enterprise`), and save thresholds.
+2. **Issue Panel:** Open a Jira Bug linked to JSM requests and expand **Opscalate** to verify customer count, organizations/tiers, nearest SLA breach, suggested priority, and reasons.
 3. **Rovo Agent:** Open **Rovo Chat**, select **Opscalate Escalation Analyst**, and ask `"How serious is <BUG-KEY>?"`.
 4. **Logs:** Run `forge logs -e development --since 15m` to inspect backend resolver/action logs.
