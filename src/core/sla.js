@@ -2,14 +2,15 @@
 
 /**
  * @param {Array<object>} [slaValues] `values` from the JSM request SLA response
- * @returns {number | null} minutes until the closest breach, -1 if any SLA is
- *   already breached (running or completed), null if there is no running SLA.
+ * @returns {number | null} minutes until the closest breach, -1 if a running SLA is
+ *   already breached, null if there is no running SLA. Completed cycles are history
+ *   and are ignored.
  */
 export function extractNearestBreachMinutes(slaValues = []) {
   let nearest = null;
   for (const sla of slaValues) {
     const ongoing = sla?.ongoingCycle;
-    if (ongoing?.breached || sla?.completedCycles?.some((cycle) => cycle.breached)) return -1;
+    if (ongoing?.breached) return -1;
     const millis = ongoing?.remainingTime?.millis;
     if (typeof millis === 'number') {
       // Round up, so a few seconds left is not reported as already breached.

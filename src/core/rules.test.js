@@ -130,11 +130,13 @@ test('Empty aggregate input and a missing SLA', () => {
   assert.equal(extractNearestBreachMinutes([{}, { completedCycles: [{ breached: false }] }]), null);
 });
 
-test('SLA parsing rounds up and counts breached completed cycles', () => {
+test('SLA parsing rounds up and ignores completed cycles', () => {
   const left = (millis) => ({ ongoingCycle: { breached: false, remainingTime: { millis } } });
   assert.equal(extractNearestBreachMinutes([left(239.5 * 60000)]), 240);
   assert.equal(extractNearestBreachMinutes([left(20000)]), 1);
   assert.equal(extractNearestBreachMinutes([left(600000), left(120000)]), 2);
-  assert.equal(extractNearestBreachMinutes([{ completedCycles: [{ breached: true }] }]), -1);
+  const history = { completedCycles: [{ breached: true }] };
+  assert.equal(extractNearestBreachMinutes([history]), null);
+  assert.equal(extractNearestBreachMinutes([{ ...history, ...left(600000) }]), 10);
   assert.equal(extractNearestBreachMinutes([{ ongoingCycle: { breached: true } }]), -1);
 });

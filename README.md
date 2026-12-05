@@ -32,8 +32,8 @@ The suggested priority is the highest priority requested by any firing rule:
 | Tier | Any affected organization is `Enterprise` | `High` | Enterprise customer affected |
 | Spread | 5 or more distinct customers | `High` | 5 or more customers report this |
 | Spread, wide | 10 or more distinct customers | `Highest` | 10 or more customers report this |
-| SLA | Nearest SLA breach within 4 hours | `Highest` | SLA breaches within 4 hours |
-| SLA, breached | An SLA is already breached (running or completed cycle) | `Highest` | SLA already breached |
+| SLA | Nearest ongoing SLA cycle breaches within 4 hours | `Highest` | SLA breaches within 4 hours |
+| SLA, breached | An ongoing SLA cycle is already breached (completed cycles are ignored) | `Highest` | SLA already breached |
 | Default | No rule fires | `Unchanged` | No escalation signal found |
 
 ---
