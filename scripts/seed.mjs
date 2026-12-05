@@ -11,6 +11,7 @@
  *
  * --dry-run  Print the API calls a run against an empty site would make. Only JIRA_SITE
  *            is needed and nothing is sent. Lookups of existing data are not simulated.
+ * --many     Also create one bug with 26 linked requests, to test the panel's 25 cap.
  */
 
 const SITE = process.env.JIRA_SITE;
@@ -21,12 +22,13 @@ const JIRA_KEY = process.env.JIRA_PROJECT_KEY || 'ENG';
 
 // Refuse unknown arguments: a mistyped --dry-run would otherwise write to the site.
 const ARGS = process.argv.slice(2);
-const unknown = ARGS.filter((arg) => arg !== '--dry-run');
+const unknown = ARGS.filter((arg) => !['--dry-run', '--many'].includes(arg));
 if (unknown.length > 0) {
   console.error(`Error: Unknown argument: ${unknown.join(' ')}`);
   process.exit(1);
 }
 const DRY_RUN = ARGS.includes('--dry-run');
+const MANY = ARGS.includes('--many');
 
 // No default site: seeding writes data, so the target must be chosen explicitly.
 if (!SITE) {
@@ -278,6 +280,15 @@ async function main() {
     { bug: bugC.key, customer: 'heidi.prem@example.com', summary: 'Webhook timeout #1' },
     { bug: bugC.key, customer: 'alice.std@example.com', summary: 'Webhook timeout #2' },
   ];
+
+  // Over the panel's cap of 25, so only created on request.
+  if (MANY) {
+    const bugD = await findOrCreateJiraBug('Bug D: More linked requests than the panel limit');
+    for (let i = 1; i <= 26; i++) {
+      const customer = customers[i % customers.length].email;
+      linkPlan.push({ bug: bugD.key, customer, summary: `Link cap request ${i}` });
+    }
+  }
 
   for (const item of linkPlan) {
     let requestKey = await findIssueKey(JSM_KEY, item.summary);

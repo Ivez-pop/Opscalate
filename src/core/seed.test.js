@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const seed = fileURLToPath(new URL('../../scripts/seed.mjs', import.meta.url));
 
@@ -38,4 +41,48 @@ test('Required variables and unknown arguments stop the script before any call',
   assert.equal(typo.status, 1);
   assert.match(typo.stderr, /Unknown argument/);
   assert.doesNotMatch(typo.stderr, /Network call attempted/);
+});
+
+// Runs the real script against the fake Jira once per entry and returns what exists after each.
+function seedRuns(...argLists) {
+  const dir = mkdtempSync(join(tmpdir(), 'opscalate-seed-'));
+  const file = join(dir, 'state.json');
+  const env = {
+    JIRA_SITE: 'fake.invalid',
+    JIRA_EMAIL: 'x',
+    JIRA_API_TOKEN: 'x',
+    FAKE_JIRA_STATE: file,
+  };
+  try {
+    return argLists.map((args) => {
+      const { status, stderr } = run('fakeJira.mjs', args, env);
+      assert.equal(status, 0, stderr);
+      return JSON.parse(readFileSync(file, 'utf8'));
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('A rerun creates nothing new', () => {
+  const [first, second] = seedRuns([], []);
+  assert.deepEqual(second, first);
+  assert.equal(first.orgs.length, 3);
+  assert.equal(first.customers.length, 8);
+  assert.equal(first.issues.length, 12); // 3 bugs and 9 requests
+});
+
+test('Only --many creates a bug with 26 linked requests, and it survives a rerun', () => {
+  const perBug = ({ links }) => {
+    const counts = {};
+    for (const link of links) counts[link.split('>')[1]] = (counts[link.split('>')[1]] || 0) + 1;
+    return Object.values(counts);
+  };
+  const [plain] = seedRuns([]);
+  assert.ok(Math.max(...perBug(plain)) <= 25);
+
+  const [many, again] = seedRuns(['--many'], ['--many']);
+  assert.equal(Math.max(...perBug(many)), 26);
+  assert.deepEqual(again, many);
+  assert.equal(matches(dryRun('--many').stdout, CREATE_REQUEST), 35);
 });
