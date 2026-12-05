@@ -31,3 +31,21 @@ test('Missing or empty field falls back to the email domain', () => {
     });
   }
 });
+
+test('Public mail domain gives no organization, but the customer still counts', () => {
+  for (const email of ['a@gmail.com', 'b@GoogleMail.com', 'c@proton.me']) {
+    const org = resolveOrganizations([], email);
+    assert.deepEqual(org, { organizationNames: [], orgSource: null });
+    const signals = aggregateRequests([{ key: 'SUP-1', customerId: 'c1', ...org }]);
+    assert.deepEqual(signals.organizations, []);
+    assert.equal(signals.customers, 1);
+  }
+});
+
+test('Corporate domain still falls back; an explicit field is unchanged', () => {
+  assert.deepEqual(resolveOrganizations([], 'a@acme.com').organizationNames, ['acme.com']);
+  assert.deepEqual(resolveOrganizations([{ name: 'Initech' }], 'a@gmail.com'), {
+    organizationNames: ['Initech'],
+    orgSource: 'field',
+  });
+});
