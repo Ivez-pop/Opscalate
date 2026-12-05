@@ -22,7 +22,7 @@ function formatDuration(minutes) {
 
 /**
  * Deterministic priority suggestion based on escalation signals.
- * @param {{ customers: number, topTier?: string | null, nearestBreachMinutes?: number | null }} signals
+ * @param {{ customers: number, topTier?: string | null, nearestBreachMinutes?: number | null, nearestBreachPaused?: boolean }} signals
  * @param {typeof DEFAULT_CONFIG} config
  * @returns {{ priority: 'Unchanged' | 'High' | 'Highest', reasons: string[] }}
  */
@@ -34,6 +34,8 @@ export function suggestPriority(signals, config = DEFAULT_CONFIG) {
 
   let priority = 'Unchanged';
   const reasons = [];
+  // Qualifies an SLA reason, so it is added only when an SLA rule fires.
+  const addPausedNote = () => signals?.nearestBreachPaused && reasons.push('SLA paused');
 
   if (topTier === cfg.enterpriseTier) {
     priority = maxPriority(priority, 'High');
@@ -51,6 +53,7 @@ export function suggestPriority(signals, config = DEFAULT_CONFIG) {
   if (nearestBreachMinutes !== null && nearestBreachMinutes <= 0) {
     priority = maxPriority(priority, 'Highest');
     reasons.push('SLA already breached');
+    addPausedNote();
   } else if (
     nearestBreachMinutes !== null &&
     nearestBreachMinutes > 0 &&
@@ -58,6 +61,7 @@ export function suggestPriority(signals, config = DEFAULT_CONFIG) {
   ) {
     priority = maxPriority(priority, 'Highest');
     reasons.push(`SLA breaches within ${formatDuration(cfg.slaWarningMinutes)}`);
+    addPausedNote();
   }
 
   if (reasons.length === 0) {

@@ -181,3 +181,24 @@ test('Hidden requests use cap slots; skipped plain links do not', async () => {
   assert.equal(result.unreadable, 25);
   assert.equal(result.truncated, true);
 });
+
+test('A paused nearest breach still fires and adds "SLA paused"', async () => {
+  const cycle = (minutes, paused) => ({
+    ongoingCycle: { breached: false, paused, remainingTime: { millis: minutes * 60000 } },
+  });
+  const reasons = async (...sla) => {
+    fakeSite(['SUP-1', 'SUP-2'], {
+      'SUP-1': { customer: 'c1', sla: [sla[0]] },
+      'SUP-2': { customer: 'c2', sla: sla.slice(1) },
+    });
+    return (await computeEscalation('ENG-1')).suggestion.reasons;
+  };
+  const within = 'SLA breaches within 4 hours';
+
+  assert.deepEqual(await reasons(cycle(60, true), cycle(500, false)), [within, 'SLA paused']);
+  // A running cycle is nearer, or ties: not reported as paused.
+  assert.deepEqual(await reasons(cycle(60, true), cycle(30, false)), [within]);
+  assert.deepEqual(await reasons(cycle(60, true), cycle(60, false)), [within]);
+  // No SLA rule fires, so there is nothing to qualify.
+  assert.deepEqual(await reasons(cycle(900, true)), ['No escalation signal found']);
+});

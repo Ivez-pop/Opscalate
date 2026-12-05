@@ -10,7 +10,8 @@ const TIER_RANK = {
  *   key: string,
  *   customerId?: string,
  *   organizationNames?: string[],
- *   breachMinutes?: number | null
+ *   breachMinutes?: number | null,
+ *   breachPaused?: boolean
  * }>} requests
  * @param {Record<string, 'Standard' | 'Premium' | 'Enterprise'>} orgTierMap
  */
@@ -20,6 +21,7 @@ export function aggregateRequests(requests = [], orgTierMap = {}) {
   // Stays null when no organization is known: a tier must belong to an organization.
   let topTier = null;
   let nearestBreachMinutes = null;
+  let nearestBreachPaused = false;
 
   for (const req of requests) {
     if (req.customerId) {
@@ -37,6 +39,10 @@ export function aggregateRequests(requests = [], orgTierMap = {}) {
     if (typeof req.breachMinutes === 'number' && !Number.isNaN(req.breachMinutes)) {
       if (nearestBreachMinutes === null || req.breachMinutes < nearestBreachMinutes) {
         nearestBreachMinutes = req.breachMinutes;
+        nearestBreachPaused = req.breachPaused === true;
+      } else if (req.breachMinutes === nearestBreachMinutes) {
+        // On a tie, a running cycle wins.
+        nearestBreachPaused = nearestBreachPaused && req.breachPaused === true;
       }
     }
   }
@@ -51,5 +57,6 @@ export function aggregateRequests(requests = [], orgTierMap = {}) {
     organizations,
     topTier,
     nearestBreachMinutes,
+    nearestBreachPaused,
   };
 }

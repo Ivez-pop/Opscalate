@@ -5,7 +5,7 @@ import { kvs } from '@forge/kvs';
 import { aggregateRequests } from './core/aggregate.js';
 import { collectJsmRequests, assessResponses } from './core/links.js';
 import { resolveOrganizations } from './core/organizations.js';
-import { extractNearestBreachMinutes } from './core/sla.js';
+import { extractNearestBreachMinutes, isNearestBreachPaused } from './core/sla.js';
 import { suggestPriority, DEFAULT_CONFIG } from './core/rules.js';
 
 export const STORAGE_ORG_TIERS_KEY = 'opscalate:orgTierMap';
@@ -80,6 +80,7 @@ async function fetchRequest({ key, res: reqRes, unreadable, serviceDesk }) {
       reqJson?.reporter?.emailAddress
     ),
     breachMinutes: slaJson?.values ? extractNearestBreachMinutes(slaJson.values) : null,
+    breachPaused: isNearestBreachPaused(slaJson?.values),
   };
 }
 

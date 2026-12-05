@@ -34,6 +34,7 @@ The suggested priority is the highest priority requested by any firing rule:
 | Spread, wide | 10 or more distinct customers | `Highest` | 10 or more customers report this |
 | SLA | Nearest ongoing SLA cycle breaches within 4 hours | `Highest` | SLA breaches within 4 hours |
 | SLA, breached | An ongoing SLA cycle is already breached (completed cycles are ignored) | `Highest` | SLA already breached |
+| SLA, paused | An SLA rule fires and the nearest breach is from a paused cycle | unchanged by this | SLA paused |
 | Default | No rule fires | `Unchanged` | No escalation signal found |
 
 ---
