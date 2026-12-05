@@ -52,6 +52,8 @@ async function fetchRequest(key) {
 
   return {
     key,
+    // Any non-200 means this request's signals are partial.
+    failed: !reqRes.ok || !slaRes.ok || !issueRes.ok,
     customerId:
       reqJson?.reporter?.accountId ||
       reqJson?.reporter?.emailAddress ||
@@ -81,16 +83,23 @@ export async function computeEscalation(issueKey) {
   }
 
   const issueData = await issueRes.json();
-  const linkedKeys = (issueData.fields?.issuelinks || [])
+  const allKeys = (issueData.fields?.issuelinks || [])
     .map((link) => link.inwardIssue?.key || link.outwardIssue?.key)
-    .filter(Boolean)
-    // Cap the fan-out to stay within the Forge function time limit.
-    .slice(0, MAX_LINKED_REQUESTS);
+    .filter(Boolean);
+  // Cap the fan-out to stay within the Forge function time limit.
+  const linkedKeys = allKeys.slice(0, MAX_LINKED_REQUESTS);
 
   const requests = await Promise.all(linkedKeys.map(fetchRequest));
 
   const signals = aggregateRequests(requests, orgTierMap || {});
   const suggestion = suggestPriority(signals, rulesConfig || DEFAULT_CONFIG);
 
-  return { issueKey, linkedCount: linkedKeys.length, signals, suggestion };
+  return {
+    issueKey,
+    linkedCount: linkedKeys.length,
+    incomplete: requests.filter((request) => request.failed).length,
+    truncated: allKeys.length > MAX_LINKED_REQUESTS,
+    signals,
+    suggestion,
+  };
 }

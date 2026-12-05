@@ -62,7 +62,7 @@ const App = () => {
     );
   }
 
-  const { signals, suggestion, linkedCount } = data;
+  const { signals, suggestion, linkedCount, incomplete, truncated } = data;
 
   const orgRows = (signals.organizations || []).map((org, idx) => ({
     key: `org-${idx}`,
@@ -80,6 +80,20 @@ const App = () => {
           Suggested: {suggestion.priority}
         </Lozenge>
       </Inline>
+
+      {(incomplete > 0 || truncated) && (
+        <SectionMessage appearance="warning">
+          {incomplete > 0 && (
+            <Text>
+              Data for {incomplete} of {linkedCount} linked issues could not be fully loaded. The
+              suggested priority may be too low.
+            </Text>
+          )}
+          {truncated && (
+            <Text>Only the first {linkedCount} linked issues were checked.</Text>
+          )}
+        </SectionMessage>
+      )}
 
       <Inline space="space.200">
         <Text>
