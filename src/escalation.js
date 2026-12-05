@@ -3,7 +3,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { aggregateRequests } from './core/aggregate.js';
-import { collectJsmRequests, isFailedStatus } from './core/links.js';
+import { collectJsmRequests, assessResponses } from './core/links.js';
 import { resolveOrganizations } from './core/organizations.js';
 import { extractNearestBreachMinutes } from './core/sla.js';
 import { suggestPriority, DEFAULT_CONFIG } from './core/rules.js';
@@ -42,8 +42,7 @@ async function fetchRequest({ key, res: reqRes }) {
 
   return {
     key,
-    // These statuses mean this request's signals are partial.
-    failed: [reqRes, slaRes, issueRes].some((res) => isFailedStatus(res.status)),
+    ...assessResponses(reqRes, slaRes, issueRes),
     customerId:
       reqJson?.reporter?.accountId ||
       reqJson?.reporter?.emailAddress ||
@@ -91,6 +90,7 @@ export async function computeEscalation(issueKey) {
     linkedCount: found.length,
     incomplete: requests.filter((request) => request.failed).length,
     truncated,
+    slaUnavailable: requests.filter((request) => request.slaUnavailable).length,
     signals,
     suggestion,
   };

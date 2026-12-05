@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectJsmRequests, isFailedStatus } from './links.js';
+import { collectJsmRequests, assessResponses } from './links.js';
 
 const keys = (prefix, n) => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 // SUP-* are requests; everything else is a plain Jira issue (404).
@@ -24,8 +24,27 @@ test('More requests than the cap, or than can be probed, is truncated', async ()
   assert.deepEqual(unprobed, { found: [], truncated: true });
 });
 
-test('Every status except 200 and 404 counts as failed', () => {
-  const failing = [400, 401, 403, 429, 500, 503];
-  assert.deepEqual(failing.filter(isFailedStatus), failing);
-  assert.deepEqual([200, 404].filter(isFailedStatus), []);
+const res = (status) => ({ status });
+
+test('403 or 404 on the SLA call is unavailable and incomplete, not "no SLA"', () => {
+  for (const status of [403, 404, 429, 500]) {
+    assert.deepEqual(assessResponses(res(200), res(status), res(200)), {
+      failed: true,
+      slaUnavailable: true,
+    });
+  }
+});
+
+test('A failed request or issue call is incomplete but leaves the SLA available', () => {
+  for (const status of [400, 401, 403, 404, 500]) {
+    const expected = { failed: true, slaUnavailable: false };
+    assert.deepEqual(assessResponses(res(200), res(200), res(status)), expected);
+    if (status !== 404) {
+      assert.deepEqual(assessResponses(res(status), res(200), res(200)), expected);
+    }
+  }
+  assert.deepEqual(assessResponses(res(200), res(200), res(200)), {
+    failed: false,
+    slaUnavailable: false,
+  });
 });

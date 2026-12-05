@@ -17,5 +17,6 @@ export async function suggestPriorityAction(payload) {
     reasons: result.suggestion.reasons,
     incomplete: result.incomplete,
     truncated: result.truncated,
+    slaUnavailable: result.slaUnavailable,
   };
 }

@@ -21,6 +21,13 @@ function formatBreachTime(minutes) {
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
+// A null time only means "no SLA" if every SLA could actually be read.
+function formatSla(minutes, unavailable) {
+  if (!unavailable) return formatBreachTime(minutes);
+  if (minutes === null || minutes === undefined) return 'SLA unavailable';
+  return `${formatBreachTime(minutes)} (SLA unavailable for ${unavailable})`;
+}
+
 function priorityAppearance(priority) {
   if (priority === 'Highest') return 'removed';
   if (priority === 'High') return 'moved';
@@ -62,7 +69,7 @@ const App = () => {
     );
   }
 
-  const { signals, suggestion, linkedCount, incomplete, truncated } = data;
+  const { signals, suggestion, linkedCount, incomplete, truncated, slaUnavailable } = data;
 
   const orgRows = (signals.organizations || []).map((org, idx) => ({
     key: `org-${idx}`,
@@ -102,7 +109,7 @@ const App = () => {
         <Text>
           Linked requests: <Badge>{linkedCount}</Badge>
         </Text>
-        <Text>Nearest SLA breach: {formatBreachTime(signals.nearestBreachMinutes)}</Text>
+        <Text>Nearest SLA breach: {formatSla(signals.nearestBreachMinutes, slaUnavailable)}</Text>
       </Inline>
 
       <Stack space="space.050">

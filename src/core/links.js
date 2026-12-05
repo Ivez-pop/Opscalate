@@ -1,7 +1,16 @@
 // Pure helpers for choosing which linked issues count (no Forge imports).
 
-/** Anything but success or "not found" means data could not be read. */
-export const isFailedStatus = (status) => status !== 200 && status !== 404;
+/**
+ * Judges the calls made for an issue already known to be a JSM request, so here
+ * a 404 is missing data too.
+ * @returns {{ failed: boolean, slaUnavailable: boolean }}
+ */
+export function assessResponses(requestRes, slaRes, issueRes) {
+  return {
+    failed: [requestRes, slaRes, issueRes].some((res) => res.status !== 200),
+    slaUnavailable: slaRes.status !== 200,
+  };
+}
 
 /**
  * Looks up linked issues in batches and keeps the JSM requests. A 404 from the
